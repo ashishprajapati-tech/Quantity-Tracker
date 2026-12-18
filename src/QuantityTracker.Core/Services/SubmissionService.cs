@@ -1,0 +1,72 @@
+using Microsoft.Extensions.Logging;
+using QuantityTracker.Core.Models;
+
+namespace QuantityTracker.Core.Services;
+
+public sealed class SubmissionService(
+    ISubmissionRepository submissions,
+    IDeviceRepository devices,
+    AppEvents events,
+    RuntimeContext context,
+    IClock clock,
+    ILogger<SubmissionService> logger) : ISubmissionService
+{
+    public async Task<SubmissionOutcome> SubmitAsync(int deviceId, int quantity, Guid submissionGuid, DateTime submittedAtUtc, CancellationToken ct = default)
+    {
+        try
+        {
+            var result = await submissions.CreateAsync(
+                new NewSubmission(submissionGuid, deviceId, quantity, submittedAtUtc, context.IsSimulation ? "Simulation" : "Hardware"), ct);
+
+            if (result.WasDuplicate)
+            {
+                logger.LogWarning("Submission {Guid} was already persisted (retry after a reported failure); not duplicated", submissionGuid);
+                return new SubmissionOutcome(SubmissionOutcomeKind.AlreadySaved, result.Submission, null);
+            }
+
+            logger.LogInformation("Submission {Id} saved: device {Device} operator {Operator} qty {Qty}",
+                result.Submission.Id, result.Submission.LogicalDeviceIdSnapshot, result.Submission.OperatorNameSnapshot, quantity);
+            events.PublishSubmissionCreated(result.Submission);
+            return new SubmissionOutcome(SubmissionOutcomeKind.Saved, result.Submission, null);
+        }
+        catch (SubmissionRejectedException ex)
+        {
+            logger.LogWarning("Submission of {Qty} from device {DeviceId} rejected: {Reason}", quantity, deviceId, ex.Message);
+            TryLog(deviceId, DeviceEventType.InputRejected, $"Quantity {quantity} not recorded: {ex.Message}");
+            return new SubmissionOutcome(SubmissionOutcomeKind.Rejected, null, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Database write failed for submission {Guid} (device {DeviceId}, qty {Qty})", submissionGuid, deviceId, quantity);
+            TryLog(deviceId, DeviceEventType.SubmissionFailed, $"Quantity {quantity} NOT saved: {ex.Message}");
+            return new SubmissionOutcome(SubmissionOutcomeKind.Failed, null, ex.Message);
+        }
+    }
+
+    public async Task<bool> MarkDoneAsync(long submissionId, CancellationToken ct = default)
+    {
+        var ok = await submissions.MarkDoneAsync(submissionId, context.UserName, clock.UtcNow, ct);
+        if (ok)
+        {
+            logger.LogInformation("Submission {Id} marked Done by {User}", submissionId, context.UserName);
+            events.PublishSubmissionProcessed(submissionId);
+        }
+        return ok;
+    }
+
+    public Task RecordRejectionAsync(int deviceId, string text, string reason, CancellationToken ct = default) =>
+        devices.AddEventAsync(deviceId, DeviceEventType.InputRejected, $"Input '{text}' rejected: {reason}", ct);
+
+    private void TryLog(int deviceId, DeviceEventType type, string details)
+    {
+        try
+        {
+            _ = devices.AddEventAsync(deviceId, type, details).ContinueWith(
+                t => logger.LogWarning(t.Exception, "Could not record device event"), TaskContinuationOptions.OnlyOnFaulted);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not record device event");
+        }
+    }
+}

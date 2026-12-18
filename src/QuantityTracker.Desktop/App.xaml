@@ -1,0 +1,22 @@
+<Application x:Class="QuantityTracker.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Light.xaml" />
+                <ResourceDictionary Source="Themes/Styles.xaml" />
+                <ResourceDictionary Source="Views/DashboardView.xaml" />
+                <ResourceDictionary Source="Views/DevicesView.xaml" />
+                <ResourceDictionary Source="Views/HistoryView.xaml" />
+                <ResourceDictionary Source="Views/OperatorsView.xaml" />
+                <ResourceDictionary Source="Views/ReportsView.xaml" />
+                <ResourceDictionary Source="Views/DeviceConfigView.xaml" />
+                <ResourceDictionary Source="Views/DiagnosticsView.xaml" />
+                <ResourceDictionary Source="Views/SettingsView.xaml" />
+                <ResourceDictionary Source="Views/SimulationView.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

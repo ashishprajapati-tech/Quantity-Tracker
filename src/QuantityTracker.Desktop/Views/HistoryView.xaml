@@ -1,0 +1,64 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:QuantityTracker.Desktop.ViewModels">
+
+    <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Content="Export CSV" Command="{Binding ExportCommand}" Style="{StaticResource PrimaryButton}" Margin="0" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="Submission history" Style="{StaticResource PageTitle}" />
+                    <TextBlock Text="All Pending and Done records. Records are never deleted by Done." Style="{StaticResource Muted}" />
+                </StackPanel>
+            </DockPanel>
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,4,12,10" Margin="0,0,0,12">
+                <ContentControl Content="{Binding Filter}" ContentTemplate="{StaticResource FilterBarTemplate}" Focusable="False" />
+            </Border>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button DockPanel.Dock="Right" Content="Load more" Command="{Binding LoadMoreCommand}" Style="{StaticResource SecondaryButton}" Margin="0"
+                        Visibility="{Binding CanLoadMore, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Text="{Binding Caption}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Muted}" Margin="16,0,0,0" VerticalAlignment="Center" />
+            </DockPanel>
+            <Border Style="{StaticResource Card}" Padding="0">
+                <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" EnableRowVirtualization="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Serial No." Binding="{Binding Id}" Width="80" />
+                        <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="1.3*" MinWidth="120" />
+                        <DataGridTextColumn Header="Room / Location" Binding="{Binding Location}" Width="*" MinWidth="90" />
+                        <DataGridTextColumn Header="Device" Binding="{Binding Device}" Width="80" />
+                        <DataGridTextColumn Header="Hub / Port" Binding="{Binding HubPort}" Width="*" MinWidth="110" />
+                        <DataGridTextColumn Header="Quantity" Binding="{Binding Quantity, StringFormat=N0}" Width="80" FontWeight="Bold" />
+                        <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="90" />
+                        <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="72" />
+                        <DataGridTemplateColumn Header="Status" Width="80" SortMemberPath="StatusText">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource SubmissionPill}" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="12" />
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Processed at" Binding="{Binding ProcessedAt}" Width="140" />
+                        <DataGridTextColumn Header="By" Binding="{Binding ProcessedBy}" Width="90" />
+                        <DataGridTemplateColumn Header="Action" Width="95">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="Done" Style="{StaticResource DoneButton}" Margin="0,3"
+                                            Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding DataContext.MarkDoneCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+        </DockPanel>
+    </DataTemplate>
+</ResourceDictionary>

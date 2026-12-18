@@ -1,0 +1,114 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:QuantityTracker.Desktop.ViewModels">
+
+    <DataTemplate DataType="{x:Type vm:SimulationViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
+                <TextBlock Text="Simulation" Style="{StaticResource PageTitle}" />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,12"
+                           Text="Virtual numpads produce the same Raw Input-style events (scan codes, key-up/down, device arrival/removal with new handles) and go through the same pipeline, mapping, validation and database as real hardware. Simulation data lives in a separate database." />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="1. Set up" Style="{StaticResource SectionTitle}" />
+                                <WrapPanel>
+                                    <Button Content="Create 15 virtual numpads + operators" Command="{Binding SeedCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
+                                    <Button Content="Plug in an unregistered numpad" Command="{Binding AddDeviceCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+                                </WrapPanel>
+                                <TextBlock Text="All 15 use the same VID/PID and no serial number, so they can only be told apart by their USB port – the hardest real-world case." Style="{StaticResource Muted}" />
+                                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Muted}" Foreground="{DynamicResource Accent}" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="2. Type on a virtual numpad" Style="{StaticResource SectionTitle}" />
+                                <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding Selected}" DisplayMemberPath="Label" />
+                                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,8"><Run Text="State: " /><Run Text="{Binding Selected.State, Mode=OneWay}" /></TextBlock>
+                                <StackPanel Orientation="Horizontal">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Row="0" Grid.Column="0" Content="7" Command="{Binding KeyCommand}" CommandParameter="7" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="0" Grid.Column="1" Content="8" Command="{Binding KeyCommand}" CommandParameter="8" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="0" Grid.Column="2" Content="9" Command="{Binding KeyCommand}" CommandParameter="9" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="0" Grid.Column="3" Content="⌫" Command="{Binding KeyCommand}" CommandParameter="Back" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="1" Grid.Column="0" Content="4" Command="{Binding KeyCommand}" CommandParameter="4" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="1" Grid.Column="1" Content="5" Command="{Binding KeyCommand}" CommandParameter="5" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="1" Grid.Column="2" Content="6" Command="{Binding KeyCommand}" CommandParameter="6" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="1" Grid.Column="3" Content="Esc" Command="{Binding KeyCommand}" CommandParameter="Clear" Style="{StaticResource KeypadButton}" FontSize="13" />
+                                        <Button Grid.Row="2" Grid.Column="0" Content="1" Command="{Binding KeyCommand}" CommandParameter="1" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="2" Grid.Column="1" Content="2" Command="{Binding KeyCommand}" CommandParameter="2" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="2" Grid.Column="2" Content="3" Command="{Binding KeyCommand}" CommandParameter="3" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="2" Grid.Column="3" Grid.RowSpan="2" Height="102" Content="Enter" Command="{Binding KeyCommand}" CommandParameter="Enter" Style="{StaticResource KeypadButton}" FontSize="13" Padding="0" Background="{DynamicResource Accent}" Foreground="White" />
+                                        <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Width="122" Content="0" Command="{Binding KeyCommand}" CommandParameter="0" Style="{StaticResource KeypadButton}" />
+                                        <Button Grid.Row="3" Grid.Column="2" Content="." Command="{Binding KeyCommand}" CommandParameter="." Style="{StaticResource KeypadButton}" />
+                                    </Grid>
+                                    <StackPanel Margin="16,0,0,0">
+                                        <TextBlock Text="Quantity" Style="{StaticResource FieldLabel}" Margin="0,0,0,3" />
+                                        <TextBox Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" />
+                                        <Button Content="Type + Enter" Command="{Binding TypeAndEnterCommand}" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" HorizontalAlignment="Left" />
+                                        <Button Content="Hold '7' (autorepeat)" Command="{Binding HoldKeyCommand}" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" HorizontalAlignment="Left" />
+                                        <TextBlock Text="Watch the result in Device Monitor and on the Dashboard." Style="{StaticResource Muted}" Width="200" Margin="0,10,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="3. Hardware events (selected numpad)" Style="{StaticResource SectionTitle}" />
+                                <WrapPanel>
+                                    <Button Content="Unplug" Command="{Binding DisconnectCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+                                    <Button Content="Plug back in (same port)" Command="{Binding ReconnectCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+                                </WrapPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock Text="Move to hub" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox Text="{Binding MoveHub, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+                                    <TextBlock Text="port" VerticalAlignment="Center" Margin="8,0,6,0" />
+                                    <TextBox Text="{Binding MovePort, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+                                    <Button Content="Move" Command="{Binding MoveCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBlock Text="Replace unit, new serial" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox Text="{Binding ReplacementSerial, UpdateSourceTrigger=PropertyChanged}" Width="130" />
+                                    <Button Content="Replace" Command="{Binding ReplaceCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Text="Moving a port-bound numpad puts it in 'Needs confirmation' (no entries recorded) until confirmed in Device Configuration. Unplugging while typing discards the un-entered digits." Style="{StaticResource Muted}" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="4. Concurrent load test" Style="{StaticResource SectionTitle}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Entries per numpad" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox Text="{Binding BurstRounds, UpdateSourceTrigger=PropertyChanged}" Width="60" />
+                                    <Button Content="Run concurrent burst" Command="{Binding BurstCommand}" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Text="Every connected virtual numpad types random quantities at the same time (interleaved key events). The database totals are then compared with what was typed." Style="{StaticResource Muted}" Margin="0,8,0,0" />
+                                <Border Margin="0,10,0,0" CornerRadius="6" Padding="10" Background="{DynamicResource SurfaceAlt}" Visibility="{Binding BurstResult, Converter={StaticResource NullToVis}}">
+                                    <TextBlock Text="{Binding BurstResult}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+</ResourceDictionary>

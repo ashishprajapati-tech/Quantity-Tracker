@@ -1,0 +1,104 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:QuantityTracker.Desktop.ViewModels">
+
+    <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+                <TextBlock Text="Settings" Style="{StaticResource PageTitle}" Margin="0,0,0,12" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Quantity entry" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Maximum allowed quantity per entry" Style="{StaticResource FieldLabel}" />
+                                <TextBox Text="{Binding MaxQuantity, UpdateSourceTrigger=PropertyChanged}" Width="160" HorizontalAlignment="Left" />
+                                <CheckBox Content="Allow zero quantities" IsChecked="{Binding AllowZero}" Margin="0,10,0,0" />
+                                <TextBlock Text="Decimals, negative numbers, non-numeric keys and values above the maximum are always rejected." Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Device mapping" Style="{StaticResource SectionTitle}" />
+                                <CheckBox IsChecked="{Binding AutoAcceptSamePortReplacement}">
+                                    <TextBlock TextWrapping="Wrap" Text="Automatically restore the mapping when a different unit of the same model is plugged into a registered port (port-bound numpads only)" />
+                                </CheckBox>
+                                <TextBlock Text="Devices moved to another port, different models, or ambiguous identities always require administrator confirmation." Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Appearance and behaviour" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Theme" Style="{StaticResource FieldLabel}" />
+                                <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Width="160" HorizontalAlignment="Left" />
+                                <CheckBox Content="Notification sounds (new entry / error)" IsChecked="{Binding SoundsEnabled}" Margin="0,10,0,0" />
+                                <CheckBox Content="Start automatically when I sign in to Windows" IsChecked="{Binding AutoStart}" Margin="0,8,0,0"
+                                          IsEnabled="{Binding IsSimulation, Converter={StaticResource InverseBool}}" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Save settings" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" />
+                            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Muted}" Foreground="{DynamicResource Success}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Data retention" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Purge processed (Done) entries older than N days (0 = keep forever). Pending entries are never purged." Style="{StaticResource Muted}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBox Text="{Binding RetentionDays, UpdateSourceTrigger=PropertyChanged}" Width="90" Margin="0,0,10,0" />
+                                    <Button Content="Apply now" Command="{Binding ApplyRetentionCommand}" Style="{StaticResource SecondaryButton}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Folders" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="CSV export directory (empty = default)" Style="{StaticResource FieldLabel}" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseExportCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                                    <TextBox Text="{Binding CsvExportDirectory, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <TextBlock Text="Database backup directory (empty = default)" Style="{StaticResource FieldLabel}" />
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseBackupCommand}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                                    <TextBox Text="{Binding BackupDirectory, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Backup and restore" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Backups are consistent online copies of the SQLite database. Restoring restarts the application." Style="{StaticResource Muted}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button Content="Back up now" Command="{Binding BackupNowCommand}" Style="{StaticResource PrimaryButton}" />
+                                    <Button Content="Restore from backup…" Command="{Binding RestoreCommand}" Style="{StaticResource DangerButton}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Storage and mode" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Style="{StaticResource Mono}"><Run Text="Data root: " /><Run Text="{Binding DataRoot, Mode=OneWay}" /></TextBlock>
+                                <TextBlock Style="{StaticResource Mono}"><Run Text="Database:  " /><Run Text="{Binding DatabasePath, Mode=OneWay}" /></TextBlock>
+                                <TextBlock Style="{StaticResource Mono}"><Run Text="Logs:      " /><Run Text="{Binding LogDir, Mode=OneWay}" /></TextBlock>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button Content="Open data folder" Command="{Binding OpenDataFolderCommand}" Style="{StaticResource SecondaryButton}" />
+                                    <Button Content="Switch simulation / production mode" Command="{Binding SwitchModeCommand}" Style="{StaticResource SecondaryButton}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+</ResourceDictionary>

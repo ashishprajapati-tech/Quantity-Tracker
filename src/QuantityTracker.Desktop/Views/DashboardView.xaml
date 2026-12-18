@@ -1,0 +1,157 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:QuantityTracker.Desktop.ViewModels">
+
+    <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="KPI period" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox Width="110" ItemsSource="{Binding KpiScopes}" SelectedItem="{Binding KpiScope}" Margin="0,0,10,0" />
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource SecondaryButton}" Margin="0" />
+                </StackPanel>
+                <TextBlock Text="Live submission queue" Style="{StaticResource PageTitle}" />
+            </DockPanel>
+
+            <!-- KPI cards -->
+            <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,12">
+                <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="Connected devices" Style="{StaticResource Muted}" />
+                        <TextBlock Style="{StaticResource KpiValue}">
+                            <Run Text="{Binding ConnectedDevices, Mode=OneWay}" /><Run Text=" / " Foreground="{DynamicResource TextMuted}" FontSize="22" /><Run Text="{Binding RegisteredDevices, Mode=OneWay}" Foreground="{DynamicResource TextMuted}" FontSize="22" />
+                        </TextBlock>
+                        <TextBlock Text="connected / registered" Style="{StaticResource Muted}" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,10,0" BorderBrush="{DynamicResource Warning}">
+                    <StackPanel>
+                        <TextBlock Text="Pending submissions" Style="{StaticResource Muted}" />
+                        <TextBlock Text="{Binding PendingCount, StringFormat=N0}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource Warning}" />
+                        <TextBlock Style="{StaticResource Muted}"><Run Text="qty " /><Run Text="{Binding PendingQuantity, StringFormat=N0, Mode=OneWay}" /><Run Text=" · all dates" /></TextBlock>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="Total submitted quantity" Style="{StaticResource Muted}" />
+                        <TextBlock Text="{Binding SubmittedQuantity, StringFormat=N0}" Style="{StaticResource KpiValue}" />
+                        <TextBlock Style="{StaticResource Muted}"><Run Text="{Binding SubmittedCount, StringFormat=N0, Mode=OneWay}" /><Run Text=" entries · " /><Run Text="{Binding KpiScope, Mode=OneWay}" /></TextBlock>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="Processed submissions" Style="{StaticResource Muted}" />
+                        <TextBlock Text="{Binding ProcessedCount, StringFormat=N0}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource Success}" />
+                        <TextBlock Style="{StaticResource Muted}"><Run Text="marked Done · " /><Run Text="{Binding KpiScope, Mode=OneWay}" /></TextBlock>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Total processed quantity" Style="{StaticResource Muted}" />
+                        <TextBlock Text="{Binding ProcessedQuantity, StringFormat=N0}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource Success}" />
+                        <TextBlock Style="{StaticResource Muted}"><Run Text="of submitted · " /><Run Text="{Binding KpiScope, Mode=OneWay}" /></TextBlock>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12,4,12,10" Margin="0,0,0,12">
+                <ContentControl Content="{Binding Filter}" ContentTemplate="{StaticResource FilterBarTemplate}" Focusable="False" />
+            </Border>
+
+            <Grid Grid.Row="3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="300" />
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,12,0">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="14,10">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding QueueCaption}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                            <TextBlock Text="Pending queue (latest first)" Style="{StaticResource SectionTitle}" Margin="0" />
+                        </DockPanel>
+                        <DataGrid ItemsSource="{Binding Queue}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" BorderThickness="0"
+                                  EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsNew}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource InfoSoft}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Serial No." Binding="{Binding Id}" Width="80" />
+                                <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="1.4*" MinWidth="120" />
+                                <DataGridTextColumn Header="Room / Location" Binding="{Binding Location}" Width="*" MinWidth="90" />
+                                <DataGridTextColumn Header="Device" Binding="{Binding Device}" Width="80" />
+                                <DataGridTextColumn Header="Hub / Port" Binding="{Binding HubPort}" Width="1.2*" MinWidth="120" />
+                                <DataGridTemplateColumn Header="Quantity" Width="90" SortMemberPath="Quantity">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Quantity, StringFormat=N0}" FontWeight="Bold" FontSize="16" HorizontalAlignment="Right"
+                                                       FontFamily="{StaticResource NumberFont}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="90" />
+                                <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="75" />
+                                <DataGridTemplateColumn Header="Status" Width="85">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource SubmissionPill}" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="12" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Action" Width="100">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Done" Style="{StaticResource DoneButton}" Margin="0,3"
+                                                    Command="{Binding DataContext.MarkDoneCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource Card}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top">
+                            <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearActivityCommand}" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0" />
+                            <TextBlock Text="Live activity" Style="{StaticResource SectionTitle}" />
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Rejected entries, save failures and device connection changes appear here." Style="{StaticResource Muted}" Margin="0,0,0,8" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Activity}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource NoticeBorder}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Time}" Style="{StaticResource Muted}" FontSize="11" />
+                                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource Text}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>
