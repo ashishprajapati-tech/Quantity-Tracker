@@ -10,6 +10,8 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
     public Task<CreateSubmissionResult> CreateAsync(NewSubmission n, CancellationToken ct = default) =>
         queue.EnqueueAsync(async (db, c) =>
         {
+            // Duplicate check, sequence assignment and insert are one write transaction (BEGIN IMMEDIATE): see FcfsSequenceAllocator.
+            await using var tx = await db.Database.BeginTransactionAsync(c);
             var existing = await db.Submissions.AsNoTracking().FirstOrDefaultAsync(s => s.SubmissionGuid == n.SubmissionGuid, c);
             if (existing is not null) return new CreateSubmissionResult(existing, true);
 
@@ -19,6 +21,7 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
             var op = device.AssignedOperator ?? throw new SubmissionRejectedException($"No operator is assigned to {device.LogicalDeviceId}");
             if (!op.IsActive) throw new SubmissionRejectedException($"Operator {op.Name} is inactive");
 
+            var sequence = await FcfsSequenceAllocator.ReserveAsync(db, 1, c);
             var s = new Submission
             {
                 SubmissionGuid = n.SubmissionGuid,
@@ -35,10 +38,13 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
                 Status = SubmissionStatus.Pending,
                 CreatedAtUtc = clock.UtcNow,
                 Source = n.Source,
+                FcfsSequence = sequence,
+                SourceType = SubmissionSourceType.Desktop,
             };
             db.Submissions.Add(s);
             device.LastSeenAt = n.SubmittedAtUtc;
-            await db.SaveChangesAsync(c); // single transaction
+            await db.SaveChangesAsync(c);
+            await tx.CommitAsync(c);
             return new CreateSubmissionResult(s, false);
         }, ct);
 

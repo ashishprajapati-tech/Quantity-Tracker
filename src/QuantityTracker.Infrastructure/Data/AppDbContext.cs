@@ -14,6 +14,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<DeviceAssignment> DeviceAssignments => Set<DeviceAssignment>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
 
+    // Network (multi-operator web) model
+    public DbSet<Room> Rooms => Set<Room>();
+    public DbSet<OperatorCredential> OperatorCredentials => Set<OperatorCredential>();
+    public DbSet<OperatorSession> OperatorSessions => Set<OperatorSession>();
+    public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+    public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
+    public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
+    public DbSet<SubmissionAuditEvent> SubmissionAuditEvents => Set<SubmissionAuditEvent>();
+    public DbSet<SequenceCounter> SequenceCounters => Set<SequenceCounter>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Operator>(e =>
@@ -23,6 +33,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Name).HasMaxLength(100).IsRequired();
             e.Property(x => x.Location).HasMaxLength(100);
             e.HasIndex(x => x.EmployeeCode).IsUnique();
+            e.HasIndex(x => x.RoomId);
+            e.HasOne<Room>().WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Device>(e =>
@@ -66,7 +78,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.ProcessedBy).HasMaxLength(100);
             e.Property(x => x.Source).HasMaxLength(20);
+            e.Property(x => x.SourceType).HasConversion<string>().HasMaxLength(20);
+            // The request identity (idempotency key) and the FCFS position are each unique: the database itself refuses
+            // a second row for a retried request or a second submission with an already-used sequence number.
             e.HasIndex(x => x.SubmissionGuid).IsUnique();
+            e.HasIndex(x => x.FcfsSequence).IsUnique();
+            e.HasIndex(x => new { x.Status, x.FcfsSequence });
+            e.HasIndex(x => x.RoomId);
+            e.HasOne<Room>().WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.Status, x.SubmittedAtUtc });
             e.HasIndex(x => x.SubmittedAtUtc);
             e.HasIndex(x => x.OperatorId);
@@ -105,6 +124,97 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.ToTable("AuditLog");
             e.HasIndex(x => x.TimestampUtc);
+        });
+
+        b.Entity<Room>(e =>
+        {
+            e.ToTable("Rooms");
+            e.Property(x => x.Code).HasMaxLength(20).IsRequired().UseCollation("NOCASE");
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique();
+        });
+
+        b.Entity<OperatorCredential>(e =>
+        {
+            e.ToTable("OperatorCredentials");
+            e.HasKey(x => x.OperatorId);
+            e.Property(x => x.PinHash).HasMaxLength(200);
+            e.Property(x => x.IssuedBy).HasMaxLength(100);
+            e.HasOne<Operator>().WithOne().HasForeignKey<OperatorCredential>(x => x.OperatorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<OperatorSession>(e =>
+        {
+            e.ToTable("OperatorSessions");
+            e.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.CsrfToken).HasMaxLength(64).IsRequired();
+            e.Property(x => x.DeviceKeyHash).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(300);
+            e.Property(x => x.RemoteIp).HasMaxLength(64);
+            e.Property(x => x.EndReason).HasMaxLength(200);
+            e.Property(x => x.EndedBy).HasMaxLength(100);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            // Strict single-session rule, enforced by the database: at most one Active session per operator.
+            e.HasIndex(x => x.OperatorId).IsUnique().HasFilter("\"State\" = 'Active'").HasDatabaseName("UX_OperatorSessions_OneActivePerOperator");
+            e.HasIndex(x => new { x.OperatorId, x.CreatedAtUtc });
+            e.HasIndex(x => x.State);
+            e.HasOne<Operator>().WithMany().HasForeignKey(x => x.OperatorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Room>().WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<AdminUser>(e =>
+        {
+            e.ToTable("AdminUsers");
+            e.Property(x => x.UserName).HasMaxLength(50).IsRequired().UseCollation("NOCASE");
+            e.Property(x => x.DisplayName).HasMaxLength(100);
+            e.Property(x => x.PasswordHash).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Role).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.UserName).IsUnique();
+        });
+
+        b.Entity<AdminSession>(e =>
+        {
+            e.ToTable("AdminSessions");
+            e.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.CsrfToken).HasMaxLength(64).IsRequired();
+            e.Property(x => x.ClientKind).HasMaxLength(20);
+            e.Property(x => x.RemoteIp).HasMaxLength(64);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.AdminUserId);
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x => x.AdminUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<LoginAttempt>(e =>
+        {
+            e.ToTable("LoginAttempts");
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.RoomCode).HasMaxLength(40);
+            e.Property(x => x.Identifier).HasMaxLength(60);
+            e.Property(x => x.Reason).HasMaxLength(200);
+            e.Property(x => x.RemoteIp).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(300);
+            e.HasIndex(x => x.AtUtc);
+            e.HasIndex(x => x.OperatorId);
+        });
+
+        b.Entity<SubmissionAuditEvent>(e =>
+        {
+            e.ToTable("SubmissionAuditEvents");
+            e.Property(x => x.EventType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Actor).HasMaxLength(100);
+            e.Property(x => x.Details).HasMaxLength(1000);
+            e.HasIndex(x => x.SubmissionId);
+            e.HasIndex(x => x.RequestId);
+            e.HasIndex(x => x.AtUtc);
+        });
+
+        b.Entity<SequenceCounter>(e =>
+        {
+            e.ToTable("SequenceCounters");
+            e.HasKey(x => x.Name);
+            e.Property(x => x.Name).HasMaxLength(50);
         });
 
         // All DateTime values are stored as UTC and come back marked as UTC.

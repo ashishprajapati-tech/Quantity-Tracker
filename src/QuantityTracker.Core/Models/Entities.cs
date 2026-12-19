@@ -9,6 +9,8 @@ public class Operator
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>Room the operator may log in to from the web (network mode). <see cref="EmployeeCode"/> is the operator number.</summary>
+    public int? RoomId { get; set; }
 }
 
 /// <summary>
@@ -86,8 +88,19 @@ public class Submission
     public DateTime? ProcessedAtUtc { get; set; }
     public string? ProcessedBy { get; set; }
     public DateTime CreatedAtUtc { get; set; }
-    /// <summary>"Hardware" or "Simulation".</summary>
+    /// <summary>"Hardware", "Simulation" or "Web".</summary>
     public string Source { get; set; } = "Hardware";
+
+    /// <summary>
+    /// Server-assigned First Come, First Serve position. Unique, strictly increasing in commit order, assigned inside the
+    /// inserting transaction from <see cref="SequenceCounter"/>. Never changes afterwards (not even when processed).
+    /// </summary>
+    public long FcfsSequence { get; set; }
+    public SubmissionSourceType SourceType { get; set; }
+    /// <summary>Room at submission time (web). The room name snapshot is <see cref="LocationSnapshot"/>.</summary>
+    public int? RoomId { get; set; }
+    /// <summary>Operator session that submitted it (web).</summary>
+    public Guid? SessionId { get; set; }
 }
 
 public class DeviceEvent

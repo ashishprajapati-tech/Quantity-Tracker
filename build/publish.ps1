@@ -7,6 +7,8 @@
   ./build/publish.ps1                    # test + publish to artifacts/publish/win-x64
   ./build/publish.ps1 -SkipTests         # publish only
   ./build/publish.ps1 -Installer         # publish + build installer (needs Inno Setup 6: ISCC.exe)
+  ./build/publish.ps1 -Server            # also test + publish the central network server to artifacts/publish/server-win-x64
+                                         # (with deploy/server scripts; install with deploy/server/Install-Server.ps1)
 #>
 [CmdletBinding()]
 param(
@@ -14,7 +16,8 @@ param(
     [string]$Runtime = 'win-x64',
     [switch]$SkipTests,
     [switch]$Installer,
-    [switch]$SingleFile
+    [switch]$SingleFile,
+    [switch]$Server
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +39,10 @@ try {
         Write-Host '==> Running automated tests' -ForegroundColor Cyan
         dotnet test tests/QuantityTracker.Tests -c $Configuration
         if ($LASTEXITCODE -ne 0) { throw 'Tests failed - not publishing.' }
+        if ($Server) {
+            dotnet test tests/QuantityTracker.Server.Tests -c $Configuration
+            if ($LASTEXITCODE -ne 0) { throw 'Server tests failed - not publishing.' }
+        }
     }
 
     Write-Host "==> Publishing self-contained $Runtime build to $out" -ForegroundColor Cyan
@@ -50,6 +57,19 @@ try {
     if (-not (Test-Path $exe)) { throw "Publish output is missing $exe" }
     $size = [math]::Round(((Get-ChildItem $out -Recurse | Measure-Object Length -Sum).Sum / 1MB), 1)
     Write-Host "Published: $exe ($size MB total)" -ForegroundColor Green
+
+    if ($Server) {
+        $serverOut = Join-Path $root "artifacts/publish/server-$Runtime"
+        Write-Host "==> Publishing the network server to $serverOut" -ForegroundColor Cyan
+        if (Test-Path $serverOut) { Remove-Item -Recurse -Force $serverOut }
+        dotnet publish (Join-Path $root 'src/QuantityTracker.Server/QuantityTracker.Server.csproj') -c $Configuration -r $Runtime --self-contained true -o $serverOut -p:DebugType=embedded
+        if ($LASTEXITCODE -ne 0) { throw 'Server publish failed.' }
+        foreach ($required in 'QuantityTracker.Server.exe', 'wwwroot/index.html', 'wwwroot/admin/index.html', 'wwwroot/lib/signalr.min.js') {
+            if (-not (Test-Path (Join-Path $serverOut $required))) { throw "Server publish output is missing $required" }
+        }
+        Copy-Item -Recurse -Force (Join-Path $root 'deploy/server') (Join-Path $serverOut 'deploy')
+        Write-Host "Server published: $serverOut (install: deploy\Install-Server.ps1)" -ForegroundColor Green
+    }
 
     if ($Installer) {
         $isccCmd = Get-Command iscc -ErrorAction SilentlyContinue

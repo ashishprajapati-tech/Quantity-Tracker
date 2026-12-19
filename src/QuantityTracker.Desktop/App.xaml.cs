@@ -166,6 +166,7 @@ public partial class App : Application
 
         // UI
         s.AddSingleton<DashboardViewModel>();
+        s.AddSingleton<NetworkDashboardViewModel>();
         s.AddSingleton<DevicesViewModel>();
         s.AddSingleton<HistoryViewModel>();
         s.AddSingleton<OperatorsViewModel>();

@@ -11,11 +11,17 @@ public sealed class CsvExporter
     public async Task<string> WriteAsync(string path, IReadOnlyList<string> columns, IEnumerable<object?[]> rows, CancellationToken ct = default)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var sb = new StringBuilder();
-        sb.AppendLine(string.Join(",", columns.Select(Escape)));
-        foreach (var row in rows) sb.AppendLine(string.Join(",", row.Select(c => Escape(Format(c)))));
-        await File.WriteAllTextAsync(path, sb.ToString(), new UTF8Encoding(true), ct);
+        await File.WriteAllTextAsync(path, Render(columns, rows), new UTF8Encoding(true), ct);
         return path;
+    }
+
+    /// <summary>CSV text (no BOM) with the same escaping and formula-injection guard as the file exports.</summary>
+    public static string Render(IReadOnlyList<string> columns, IEnumerable<object?[]> rows)
+    {
+        var sb = new StringBuilder();
+        sb.Append(string.Join(",", columns.Select(Escape))).Append("\r\n");
+        foreach (var row in rows) sb.Append(string.Join(",", row.Select(c => Escape(Format(c))))).Append("\r\n");
+        return sb.ToString();
     }
 
     public Task<string> WriteReportAsync(string directory, ReportRequest request, ReportResult report, bool simulation, CancellationToken ct = default)

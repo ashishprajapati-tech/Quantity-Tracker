@@ -1,5 +1,8 @@
 # Architecture
 
+> This document covers the desktop / USB-numpad mode. The central server for phones, tablets and PCs (FCFS server,
+> sessions, web UI, desktop Network page) is described in [NETWORK_ARCHITECTURE.md](NETWORK_ARCHITECTURE.md).
+
 ## Layers
 
 ```

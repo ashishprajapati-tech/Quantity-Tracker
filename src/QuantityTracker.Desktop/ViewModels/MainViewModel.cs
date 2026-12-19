@@ -20,6 +20,7 @@ public sealed partial class MainViewModel : ObservableObject
         _pipeline = pipeline;
         _settings = settings;
         Pages.Add(sp.GetRequiredService<DashboardViewModel>());
+        Pages.Add(sp.GetRequiredService<NetworkDashboardViewModel>());
         Pages.Add(sp.GetRequiredService<DevicesViewModel>());
         Pages.Add(sp.GetRequiredService<HistoryViewModel>());
         Pages.Add(sp.GetRequiredService<OperatorsViewModel>());
