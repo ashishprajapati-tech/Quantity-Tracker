@@ -1,192 +1,233 @@
 using QuantityTracker.Core.Models;
 using QuantityTracker.Core.Services;
+using QuantityTracker.Infrastructure.Services;
 
 namespace QuantityTracker.Tests;
 
-/// <summary>Trades in standalone (USB numpad) mode: lifecycle, discarding without a trade, Accept / Reject, totals and reports.</summary>
+/// <summary>
+/// The trade flow: a trade is always open, entries go to it, one Submit accepts its entries, records the time and user, and opens
+/// the next trade, named by Settings → Trade naming.
+/// </summary>
 public class TradeTests
 {
-    private static Dictionary<string, string?> NoValues => [];
+    private static AppSettings Naming(TradeNaming n) => new() { TradeNaming = n };
 
     [Fact]
-    public async Task Numpad_entry_without_a_running_trade_is_discarded_and_reported()
+    public async Task Entries_go_to_the_open_trade_which_is_opened_automatically()
     {
-        await using var h = await TestHarness.CreateAsync(startTrade: false);
-        var (sim, dev, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
+        await using var h = await TestHarness.CreateAsync();
+        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
 
         h.Source.Type(sim, "25\n");
         await h.SettleAsync();
 
-        Assert.Empty(await h.AllSubmissionsAsync());
-        lock (h.Notices)
-            Assert.Contains(h.Notices, n => n.Severity == NoticeSeverity.Error && n.DeviceId == dev.Id && n.Message.Contains("No trade is running"));
-        var events = await h.Devices.GetRecentEventsAsync(20, dev.Id);
-        Assert.Contains(events, e => e.EventType == DeviceEventType.InputRejected && e.Details!.Contains("25"));
-
-        // once a trade is started, the next entry is recorded against it
-        var trade = await h.StartTradeAsync("Morning");
-        h.Source.Type(sim, "30\n");
-        await h.SettleAsync();
+        var open = await h.Trades.GetOpenAsync();
+        Assert.Equal(TradeStatus.Open, open.Status);
+        Assert.Equal($"T-{DateTime.Now:yyMMdd}-01", open.Name); // default pattern T-{yy}{MM}{dd}-{n:2}
         var saved = Assert.Single(await h.AllSubmissionsAsync());
-        Assert.Equal((30, trade.Id), (saved.Quantity, saved.TradeId));
+        Assert.Equal((25, open.Id, SubmissionStatus.Pending), (saved.Quantity, saved.TradeId, saved.Status));
+        Assert.Equal(open.Id, (await h.Trades.GetOpenAsync()).Id); // asking again does not open another
     }
 
     [Fact]
-    public async Task Only_one_trade_runs_at_a_time_and_ending_is_not_blocked_by_pending_entries()
+    public async Task Submit_accepts_every_entry_records_time_and_user_and_opens_the_next_trade()
     {
-        await using var h = await TestHarness.CreateAsync(startTrade: false);
-        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
-        var first = await h.StartTradeAsync("First");
-        var second = await h.Trades.CreateAsync(new TradeInput("Second", NoValues), "tester");
-
-        await Assert.ThrowsAsync<DomainValidationException>(() => h.Trades.StartAsync(second.Id, "tester"));
-
-        h.Source.Type(sim, "10\n");
-        await h.SettleAsync();
-        var closed = await h.Trades.CloseAsync(first.Id, "tester"); // one entry still pending: allowed
-        Assert.Equal(TradeStatus.Closed, closed.Status);
-        Assert.NotNull(closed.ClosedAtUtc);
-        await Assert.ThrowsAsync<DomainValidationException>(() => h.Trades.StartAsync(first.Id, "tester")); // closed for good
-
-        var running = await h.Trades.StartAsync(second.Id, "tester");
-        Assert.Equal(TradeStatus.Running, running.Status);
-        Assert.Equal(second.Id, (await h.Trades.GetRunningAsync())!.Id);
-
-        // a draft without entries can be deleted; a trade with entries cannot
-        var draft = await h.Trades.CreateAsync(new TradeInput("Draft", NoValues), "tester");
-        await h.Trades.DeleteAsync(draft.Id, "tester");
-        Assert.Null(await h.Trades.GetAsync(draft.Id));
-        await Assert.ThrowsAsync<DomainValidationException>(() => h.Trades.DeleteAsync(first.Id, "tester"));
-    }
-
-    [Fact]
-    public async Task Entries_can_be_accepted_after_the_trade_has_ended_and_the_time_is_recorded()
-    {
-        await using var h = await TestHarness.CreateAsync(startTrade: false);
-        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
-        var trade = await h.StartTradeAsync();
-        h.Source.Type(sim, "10\n");
-        await h.SettleAsync();
-        await h.Trades.CloseAsync(trade.Id, "tester");
-
-        var entry = Assert.Single(await h.AllSubmissionsAsync());
-        var before = DateTime.UtcNow.AddSeconds(-1);
-        Assert.Equal(1, await h.SubmissionService.ProcessAsync([entry.Id], SubmissionStatus.Done));
-
-        var accepted = Assert.Single(await h.AllSubmissionsAsync());
-        Assert.Equal(SubmissionStatus.Done, accepted.Status);
-        Assert.Equal("Accepted", SubmissionStatusText.Display(accepted.Status));
-        Assert.Equal("tester", accepted.ProcessedBy);
-        Assert.InRange(accepted.ProcessedAtUtc!.Value, before, DateTime.UtcNow.AddSeconds(1));
-    }
-
-    [Fact]
-    public async Task Accept_all_takes_only_the_chosen_trade_up_to_the_sequence_seen()
-    {
-        await using var h = await TestHarness.CreateAsync(startTrade: false);
-        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
-        var t1 = await h.StartTradeAsync("T1");
-        foreach (var q in new[] { "1", "2" }) { h.Source.Type(sim, q + "\n"); await h.SettleAsync(); }
-        await h.Trades.CloseAsync(t1.Id, "tester");
-        var t2 = await h.StartTradeAsync("T2");
-        foreach (var q in new[] { "3", "4", "5" }) { h.Source.Type(sim, q + "\n"); await h.SettleAsync(); }
-
-        var all = await h.AllSubmissionsAsync();
-        var seen = all.Where(s => s.TradeId == t2.Id).OrderBy(s => s.FcfsSequence).ToList();
-        var upTo = seen[1].FcfsSequence; // the admin's screen showed only the first two entries of T2
-
-        Assert.Equal(2, await h.SubmissionService.ProcessTradeAsync(t2.Id, upTo, SubmissionStatus.Done));
-
-        all = await h.AllSubmissionsAsync();
-        Assert.All(all.Where(s => s.TradeId == t1.Id), s => Assert.Equal(SubmissionStatus.Pending, s.Status)); // other trade untouched
-        Assert.Equal([SubmissionStatus.Done, SubmissionStatus.Done, SubmissionStatus.Pending],
-            all.Where(s => s.TradeId == t2.Id).OrderBy(s => s.FcfsSequence).Select(s => s.Status));
-
-        // again: nothing left up to that sequence
-        Assert.Equal(0, await h.SubmissionService.ProcessTradeAsync(t2.Id, upTo, SubmissionStatus.Done));
-    }
-
-    [Fact]
-    public async Task Reject_and_accept_change_only_pending_entries_and_totals_follow()
-    {
-        await using var h = await TestHarness.CreateAsync(startTrade: false);
-        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
-        var trade = await h.StartTradeAsync();
-        foreach (var q in new[] { "10", "20", "30" }) { h.Source.Type(sim, q + "\n"); await h.SettleAsync(); }
-        var all = await h.AllSubmissionsAsync();
-
-        IReadOnlyCollection<long>? published = null;
-        SubmissionStatus? publishedStatus = null;
-        h.Events.SubmissionsProcessed += (ids, st) => { published = ids; publishedStatus = st; };
-
-        Assert.Equal(1, await h.SubmissionService.ProcessAsync([all[0].Id], SubmissionStatus.Rejected));
-        Assert.Equal([all[0].Id], published);
-        Assert.Equal(SubmissionStatus.Rejected, publishedStatus);
-        // a rejected entry cannot be accepted afterwards, and accepting twice changes nothing
-        Assert.Equal(1, await h.SubmissionService.ProcessAsync([all[0].Id, all[1].Id], SubmissionStatus.Done));
-        Assert.Equal(0, await h.SubmissionService.ProcessAsync([all[1].Id], SubmissionStatus.Done));
-
-        var totals = await h.Trades.GetTotalsAsync(trade.Id);
-        Assert.Equal(new TradeTotals(3, 60, 1, 30, 1, 20, 1, 10), totals);
-        Assert.Equal(TradeTotals.Empty, await h.Trades.GetTotalsAsync(null));
-    }
-
-    [Fact]
-    public async Task Custom_trade_fields_are_validated()
-    {
-        var settings = new AppSettings
-        {
-            TradeFields =
-            [
-                new("Buyer", TradeFieldType.Text, Required: true),
-                new("Rate", TradeFieldType.Number),
-                new("Grade", TradeFieldType.Dropdown, Options: ["A", "B"]),
-                new("Date", TradeFieldType.Date),
-            ],
-        };
-        await using var h = await TestHarness.CreateAsync(settings: settings, startTrade: false);
-
-        Task<Trade> Create(Dictionary<string, string?> v) => h.Trades.CreateAsync(new TradeInput("Lot 1", v), "tester");
-
-        await Assert.ThrowsAsync<DomainValidationException>(() => Create([]));                                           // required missing
-        await Assert.ThrowsAsync<DomainValidationException>(() => Create(new() { ["Buyer"] = "X", ["Rate"] = "abc" }));   // not a number
-        await Assert.ThrowsAsync<DomainValidationException>(() => Create(new() { ["Buyer"] = "X", ["Grade"] = "C" }));    // not an option
-        await Assert.ThrowsAsync<DomainValidationException>(() => Create(new() { ["Buyer"] = "X", ["Date"] = "31-31-2026" }));
-        await Assert.ThrowsAsync<DomainValidationException>(() => h.Trades.CreateAsync(new TradeInput("  ", new Dictionary<string, string?> { ["Buyer"] = "X" }), "tester"));
-
-        var t = await Create(new() { ["Buyer"] = "Acme", ["Rate"] = "12.5", ["Grade"] = "B", ["Date"] = "2026-12-20" });
-        var stored = (await h.Trades.GetAsync(t.Id))!.Fields;
-        Assert.Equal(["Buyer", "Rate", "Grade", "Date"], stored.Select(f => f.Label));
-        Assert.Equal("Acme", stored[0].Value);
-        Assert.Equal("B", stored[2].Value);
-    }
-
-    [Fact]
-    public async Task Reports_filter_by_trade_and_the_trade_wise_report_lists_each_trade()
-    {
-        await using var h = await TestHarness.CreateAsync(settings: new AppSettings { TradeFields = [new("Buyer")] }, startTrade: false);
+        await using var h = await TestHarness.CreateAsync();
         var a = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
         var b = await h.AddNumpadAsync("USB-02", 1, 2, "Operator B");
-        var t1 = await h.StartTradeAsync("T1", new Dictionary<string, string?> { ["Buyer"] = "Acme" });
         h.Source.Type(a.Sim, "10\n"); await h.SettleAsync();
         h.Source.Type(b.Sim, "5\n"); await h.SettleAsync();
-        await h.Trades.CloseAsync(t1.Id, "tester");
-        var t2 = await h.StartTradeAsync("T2");
+        h.Source.Type(a.Sim, "20\n"); await h.SettleAsync();
+
+        var open = await h.Trades.GetOpenAsync();
+        var byOperator = await h.Trades.GetOperatorTotalsAsync(open.Id);
+        Assert.Equal([("Operator A", 2, 30L), ("Operator B", 1, 5L)], byOperator.Select(o => (o.Operator, o.Entries, o.Quantity)));
+
+        var changed = new List<Trade>();
+        h.Trades.Changed += changed.Add;
+        IReadOnlyCollection<long>? accepted = null;
+        h.Events.SubmissionsProcessed += (ids, _) => accepted = ids;
+
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        var r = await h.Trades.SubmitAsync(open.Id, "alice");
+        var after = DateTime.UtcNow.AddSeconds(1);
+
+        Assert.NotNull(r);
+        Assert.Equal(new TradeTotals(3, 35), r.Totals);
+        Assert.Equal(TradeStatus.Submitted, r.Submitted.Status);
+        Assert.Equal("alice", r.Submitted.SubmittedBy);
+        Assert.InRange(r.Submitted.SubmittedAtUtc!.Value, before, after);
+        Assert.Equal(TradeStatus.Open, r.Opened.Status);
+        Assert.NotEqual(open.Id, r.Opened.Id);
+        Assert.Equal($"T-{DateTime.Now:yyMMdd}-02", r.Opened.Name);
+        Assert.Equal([open.Id, r.Opened.Id], changed.Select(t => t.Id));
+        Assert.Equal(3, accepted!.Count);
+
+        var all = await h.AllSubmissionsAsync();
+        Assert.All(all, s => Assert.Equal((SubmissionStatus.Done, "alice"), (s.Status, s.ProcessedBy)));
+        Assert.All(all, s => Assert.InRange(s.ProcessedAtUtc!.Value, before, after));
+
+        // the stored trade keeps the submit time to the second and the user
+        var stored = (await h.Trades.GetAsync(open.Id))!;
+        Assert.Equal((TradeStatus.Submitted, "alice"), (stored.Status, stored.SubmittedBy));
+        Assert.Equal(r.Submitted.SubmittedAtUtc!.Value.ToString("yyyy-MM-dd HH:mm:ss"), stored.SubmittedAtUtc!.Value.ToString("yyyy-MM-dd HH:mm:ss"));
+
+        // the next entry goes to the new trade and stays pending
+        h.Source.Type(b.Sim, "7\n"); await h.SettleAsync();
+        var next = (await h.AllSubmissionsAsync()).Last();
+        Assert.Equal((7, r.Opened.Id, SubmissionStatus.Pending), (next.Quantity, next.TradeId, next.Status));
+        Assert.Equal(new TradeTotals(1, 7), await h.Trades.GetTotalsAsync(r.Opened.Id));
+        Assert.Equal(open.Id, (await h.Trades.GetLastSubmittedAsync())!.Id);
+    }
+
+    [Fact]
+    public async Task An_empty_trade_cannot_be_submitted_and_a_second_click_does_nothing()
+    {
+        await using var h = await TestHarness.CreateAsync();
+        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
+        var open = await h.Trades.GetOpenAsync();
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => h.Trades.SubmitAsync(open.Id, "tester"));
+        Assert.Equal(open.Id, (await h.Trades.GetOpenAsync()).Id); // still open
+
+        h.Source.Type(sim, "3\n"); await h.SettleAsync();
+        var results = await Task.WhenAll(h.Trades.SubmitAsync(open.Id, "tester"), h.Trades.SubmitAsync(open.Id, "tester"));
+        Assert.Single(results, x => x is not null);
+        Assert.Null(await h.Trades.SubmitAsync(open.Id, "tester"));
+
+        var trades = await h.Trades.QueryAsync(new TradeQuery());
+        Assert.Equal(2, trades.Count); // the submitted one and exactly one new open trade
+        Assert.Single(trades, t => t.Trade.Status == TradeStatus.Open);
+    }
+
+    [Fact]
+    public async Task Pattern_names_count_from_the_start_number_and_a_new_rule_starts_again()
+    {
+        var naming = new TradeNaming { Pattern = "Lot {n}", CounterStart = 5 };
+        await using var h = await TestHarness.CreateAsync(settings: Naming(naming));
+        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
+
+        var names = new List<string> { (await h.Trades.GetOpenAsync()).Name };
+        for (var i = 0; i < 2; i++)
+        {
+            h.Source.Type(sim, "1\n");
+            names.Add((await h.SubmitOpenTradeAsync()).Opened.Name);
+        }
+        Assert.Equal(["Lot 5", "Lot 6", "Lot 7"], names);
+
+        // a changed rule applies from the next trade; the open one keeps its name
+        await h.Settings.SaveAsync(h.Settings.Current with { TradeNaming = naming with { Pattern = "B-{n:3}", CounterStart = 1 } });
+        Assert.Equal("Lot 7", (await h.Trades.GetOpenAsync()).Name);
+        h.Source.Type(sim, "1\n");
+        Assert.Equal("B-001", (await h.SubmitOpenTradeAsync()).Opened.Name);
+    }
+
+    [Theory]
+    [InlineData(TradeListEnd.Repeat, new[] { "Lot A", "Lot B", "Lot A-2", "Lot B-2", "Lot A-3" })]
+    [InlineData(TradeListEnd.Numbers, new[] { "Lot A", "Lot B", "Trade 3", "Trade 4", "Trade 5" })]
+    public async Task A_fixed_list_is_used_in_order_and_then_repeats_or_continues_with_numbers(TradeListEnd end, string[] expected)
+    {
+        var naming = new TradeNaming { Mode = TradeNamingMode.List, Names = ["Lot A", " Lot B ", ""], WhenListEnds = end };
+        await using var h = await TestHarness.CreateAsync(settings: Naming(naming));
+        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
+
+        var names = new List<string> { (await h.Trades.GetOpenAsync()).Name };
+        for (var i = 1; i < expected.Length; i++)
+        {
+            h.Source.Type(sim, "1\n");
+            names.Add((await h.SubmitOpenTradeAsync()).Opened.Name);
+        }
+        Assert.Equal(expected, names);
+        Assert.Equal(expected.Skip(1).Take(3), TradeNames.Preview(h.Settings.Current.TradeNaming, null, DateTime.Now, 4).Skip(1).Take(3));
+    }
+
+    [Theory]
+    [InlineData(true, "D1")]
+    [InlineData(false, "D3")]
+    public async Task Daily_reset_starts_the_counter_again_on_a_new_day(bool resetDaily, string expectedTomorrow)
+    {
+        await using var h = await TestHarness.CreateAsync(settings: Naming(new TradeNaming { Pattern = "D{n}", ResetDaily = resetDaily }));
+        var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
+        Assert.Equal("D1", (await h.Trades.GetOpenAsync()).Name);
+        h.Source.Type(sim, "1\n");
+        Assert.Equal("D2", (await h.SubmitOpenTradeAsync()).Opened.Name);
+
+        h.Clock.Offset = TimeSpan.FromDays(1);
+        h.Source.Type(sim, "1\n");
+        Assert.Equal(expectedTomorrow, (await h.SubmitOpenTradeAsync()).Opened.Name);
+    }
+
+    [Theory]
+    [InlineData("Trade")]          // no counter
+    [InlineData("T-{n}-{hh}")]     // unknown part
+    [InlineData("   ")]
+    public async Task An_invalid_pattern_is_refused(string pattern)
+    {
+        await using var h = await TestHarness.CreateAsync();
+        await Assert.ThrowsAsync<DomainValidationException>(() =>
+            h.Settings.SaveAsync(h.Settings.Current with { TradeNaming = new TradeNaming { Pattern = pattern } }));
+        await Assert.ThrowsAsync<DomainValidationException>(() =>
+            h.Settings.SaveAsync(h.Settings.Current with { TradeNaming = new TradeNaming { Mode = TradeNamingMode.List, Names = [" ", ""] } }));
+        Assert.Equal(TradeNaming.DefaultPattern, h.Settings.Current.TradeNaming.Pattern);
+    }
+
+    [Fact]
+    public async Task Naming_settings_survive_a_restart()
+    {
+        var naming = new TradeNaming { Mode = TradeNamingMode.List, Names = ["North", "South"], WhenListEnds = TradeListEnd.Numbers, ResetDaily = false };
+        var h = await TestHarness.CreateAsync(settings: Naming(naming) with { NavCollapsed = true });
+        await using var h2 = await h.RestartAsync(); // stops h; h2 deletes the database file
+        Assert.Equal(naming, h2.Settings.Current.TradeNaming);
+        Assert.True(h2.Settings.Current.NavCollapsed);
+    }
+
+    [Fact]
+    public async Task The_trade_report_filters_by_date_name_operator_numpad_and_submitter()
+    {
+        await using var h = await TestHarness.CreateAsync(settings: Naming(new TradeNaming { Pattern = "T{n}", ResetDaily = false }));
+        var a = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
+        var b = await h.AddNumpadAsync("USB-02", 1, 2, "Operator B");
+        h.Source.Type(a.Sim, "10\n"); await h.SettleAsync();
+        h.Source.Type(b.Sim, "5\n"); await h.SettleAsync();
+        var t1 = (await h.SubmitOpenTradeAsync("alice")).Submitted;
         h.Source.Type(a.Sim, "100\n"); await h.SettleAsync();
+        var t2 = (await h.SubmitOpenTradeAsync("bob")).Submitted;
+        h.Source.Type(b.Sim, "1\n"); await h.SettleAsync();
+        var t3 = await h.Trades.GetOpenAsync();
 
         var today = DateOnly.FromDateTime(DateTime.Now);
-        var byOperator = await h.Reporting.GenerateAsync(new ReportRequest(ReportType.OperatorWise, today, today, TradeId: t1.Id));
-        var cols = byOperator.Columns.ToList();
-        Assert.Equal(10L, byOperator.Rows.Single(r => (string?)r[0] == "Operator A")[cols.IndexOf("Total Quantity")]);
-        Assert.Equal(15L, byOperator.Rows.Single(r => (string?)r[0] == "TOTAL")[cols.IndexOf("Total Quantity")]);
+        var all = await h.Trades.QueryAsync(new TradeQuery { From = today, To = today });
+        Assert.Equal([t3.Id, t2.Id, t1.Id], all.Select(t => t.Trade.Id)); // newest first, the open trade included
+        Assert.Equal([1L, 100L, 15L], all.Select(t => t.Totals.Quantity));
 
-        var tradeWise = await h.Reporting.GenerateAsync(new ReportRequest(ReportType.TradeWise, today, today));
-        cols = tradeWise.Columns.ToList();
-        Assert.Contains("Buyer", cols);
-        var r1 = tradeWise.Rows.Single(r => (string?)r[1] == "T1");
-        Assert.Equal("Acme", r1[cols.IndexOf("Buyer")]);
-        Assert.Equal(15L, r1[cols.IndexOf("Total Quantity")]);
-        Assert.Equal(100L, tradeWise.Rows.Single(r => (string?)r[1] == "T2")[cols.IndexOf("Total Quantity")]);
-        Assert.Equal(t2.Id, tradeWise.Rows.Single(r => (string?)r[1] == "T2")[0]);
+        Assert.Empty(await h.Trades.QueryAsync(new TradeQuery { From = today.AddDays(-3), To = today.AddDays(-1) }));
+        Assert.Equal([t1.Id], (await h.Trades.QueryAsync(new TradeQuery { SubmittedBy = "alice" })).Select(t => t.Trade.Id));
+        Assert.Equal([t2.Id], (await h.Trades.QueryAsync(new TradeQuery { Name = "T2" })).Select(t => t.Trade.Id));
+        Assert.Contains((await h.Trades.QueryAsync(new TradeQuery { Name = "#" + t1.Id })), t => t.Trade.Id == t1.Id);
+
+        // operator / numpad filters keep only trades with their entries, and count only those entries
+        var forB = await h.Trades.QueryAsync(new TradeQuery { OperatorId = b.Operator.Id });
+        Assert.Equal([(t3.Id, 1L), (t1.Id, 5L)], forB.Select(t => (t.Trade.Id, t.Totals.Quantity)));
+        var forUsb1 = await h.Trades.QueryAsync(new TradeQuery { DeviceId = a.Device.Id });
+        Assert.Equal([(t2.Id, 100L), (t1.Id, 10L)], forUsb1.Select(t => (t.Trade.Id, t.Totals.Quantity)));
+
+        Assert.Equal(["alice", "bob"], await h.Trades.GetSubmittersAsync());
+        await Assert.ThrowsAsync<DomainValidationException>(() => h.Trades.QueryAsync(new TradeQuery { From = today, To = today.AddDays(-1) }));
+
+        // CSV: times to the second
+        var dir = Path.Combine(Path.GetTempPath(), "qt-csv-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path = await new CsvExporter().WriteTradesAsync(dir, all, simulation: true);
+            var lines = await File.ReadAllLinesAsync(path);
+            Assert.Equal("Trade ID,Trade,Status,Opened At,Submitted At,Submitted By,Entries,Quantity", lines[0].TrimStart('\uFEFF'));
+            var row1 = lines.Single(l => l.StartsWith(t1.Id + ",T1,"));
+            Assert.Contains(CsvExporter.LocalSeconds(t1.SubmittedAtUtc!.Value) + ",alice,2,15", row1);
+            Assert.Matches(@"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", row1);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
     }
 }

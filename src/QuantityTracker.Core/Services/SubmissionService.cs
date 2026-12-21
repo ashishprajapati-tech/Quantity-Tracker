@@ -8,7 +8,6 @@ public sealed class SubmissionService(
     IDeviceRepository devices,
     AppEvents events,
     RuntimeContext context,
-    IClock clock,
     ILogger<SubmissionService> logger) : ISubmissionService
 {
     public async Task<SubmissionOutcome> SubmitAsync(int deviceId, int quantity, Guid submissionGuid, DateTime submittedAtUtc, CancellationToken ct = default)
@@ -41,39 +40,6 @@ public sealed class SubmissionService(
             TryLog(deviceId, DeviceEventType.SubmissionFailed, $"Quantity {quantity} NOT saved: {ex.Message}");
             return new SubmissionOutcome(SubmissionOutcomeKind.Failed, null, ex.Message);
         }
-    }
-
-    public async Task<bool> MarkDoneAsync(long submissionId, CancellationToken ct = default)
-    {
-        var ok = await submissions.MarkDoneAsync(submissionId, context.UserName, clock.UtcNow, ct);
-        if (ok)
-        {
-            logger.LogInformation("Submission {Id} accepted by {User}", submissionId, context.UserName);
-            events.PublishSubmissionsProcessed([submissionId], SubmissionStatus.Done);
-        }
-        return ok;
-    }
-
-    public async Task<int> ProcessAsync(IReadOnlyCollection<long> ids, SubmissionStatus status, CancellationToken ct = default)
-    {
-        if (ids.Count == 0) return 0;
-        var changed = await submissions.ProcessAsync(ids, status, context.UserName, clock.UtcNow, ct);
-        Published(changed, status);
-        return changed.Count;
-    }
-
-    public async Task<int> ProcessTradeAsync(int? tradeId, long upToSequence, SubmissionStatus status, CancellationToken ct = default)
-    {
-        var changed = await submissions.ProcessTradeAsync(tradeId, upToSequence, status, context.UserName, clock.UtcNow, ct);
-        Published(changed, status);
-        return changed.Count;
-    }
-
-    private void Published(IReadOnlyList<Submission> changed, SubmissionStatus status)
-    {
-        if (changed.Count == 0) return;
-        logger.LogInformation("{Count} submission(s) {Action} by {User}", changed.Count, SubmissionStatusText.Display(status).ToLowerInvariant(), context.UserName);
-        events.PublishSubmissionsProcessed(changed.Select(s => s.Id).ToList(), status);
     }
 
     public Task RecordRejectionAsync(int deviceId, string text, string reason, CancellationToken ct = default) =>

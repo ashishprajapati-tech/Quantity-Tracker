@@ -16,10 +16,13 @@ public sealed partial class SettingsViewModel : PageViewModel
     private readonly BackupService _backup;
     private readonly RetentionService _retention;
     private readonly AppPaths _paths;
+    private readonly ITradeService _trades;
+    private Trade? _openTrade;
 
-    public SettingsViewModel(ISettingsService settings, BackupService backup, RetentionService retention, AppPaths paths)
+    public SettingsViewModel(ISettingsService settings, BackupService backup, RetentionService retention, AppPaths paths, ITradeService trades)
     {
         _settings = settings;
+        _trades = trades;
         _backup = backup;
         _retention = retention;
         _paths = paths;
@@ -43,22 +46,82 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private string? _backupDirectory;
     [ObservableProperty] private bool _autoStart;
     [ObservableProperty] private bool _autoAcceptSamePortReplacement;
-    [ObservableProperty] private bool _rejectEnabled;
 
-    /// <summary>The fields of the New Trade form (edited in place; saved with the other settings).</summary>
-    public ObservableCollection<TradeFieldRow> TradeFieldRows { get; } = [];
-    public IReadOnlyList<TradeFieldType> FieldTypes { get; } = Enum.GetValues<TradeFieldType>();
+    // Trade naming: a pattern with a counter, or a fixed list of names used in order.
+    [ObservableProperty] private bool _namingIsList;
+    [ObservableProperty] private string _namingPattern = TradeNaming.DefaultPattern;
+    [ObservableProperty] private int _namingCounterStart = 1;
+    [ObservableProperty] private bool _namingResetDaily = true;
+    [ObservableProperty] private string _namingNames = "";
+    [ObservableProperty] private bool _namingListRepeats = true;
+    [ObservableProperty] private string _namingError = "";
+    [ObservableProperty] private string _openTradeText = "";
+    public ObservableCollection<string> NamingPreview { get; } = [];
 
-    [RelayCommand]
-    private void AddTradeField() => TradeFieldRows.Add(new TradeFieldRow());
-
-    [RelayCommand]
-    private void RemoveTradeField(TradeFieldRow? row)
+    public bool NamingIsPattern
     {
-        if (row is not null) TradeFieldRows.Remove(row);
+        get => !NamingIsList;
+        set => NamingIsList = !value;
+    }
+    public bool NamingListNumbers
+    {
+        get => !NamingListRepeats;
+        set => NamingListRepeats = !value;
     }
 
-    public override Task OnNavigatedToAsync()
+    partial void OnNamingIsListChanged(bool value)
+    {
+        OnPropertyChanged(nameof(NamingIsPattern));
+        UpdateNamingPreview();
+    }
+    partial void OnNamingListRepeatsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(NamingListNumbers));
+        UpdateNamingPreview();
+    }
+    partial void OnNamingPatternChanged(string value) => UpdateNamingPreview();
+    partial void OnNamingCounterStartChanged(int value) => UpdateNamingPreview();
+    partial void OnNamingResetDailyChanged(bool value) => UpdateNamingPreview();
+    partial void OnNamingNamesChanged(string value) => UpdateNamingPreview();
+
+    private TradeNaming NamingFromForm() => new()
+    {
+        Mode = NamingIsList ? TradeNamingMode.List : TradeNamingMode.Pattern,
+        Pattern = NamingPattern ?? "",
+        CounterStart = NamingCounterStart,
+        ResetDaily = NamingResetDaily,
+        Names = (NamingNames ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
+        WhenListEnds = NamingListRepeats ? TradeListEnd.Repeat : TradeListEnd.Numbers,
+    };
+
+    private void LoadNaming(TradeNaming n)
+    {
+        NamingIsList = n.Mode == TradeNamingMode.List;
+        NamingPattern = n.Pattern;
+        NamingCounterStart = n.CounterStart;
+        NamingResetDaily = n.ResetDaily;
+        NamingNames = string.Join(Environment.NewLine, n.Names);
+        NamingListRepeats = n.WhenListEnds == TradeListEnd.Repeat;
+        UpdateNamingPreview();
+    }
+
+    /// <summary>The names the next trades would get with the settings on screen (the open trade keeps its name).</summary>
+    private void UpdateNamingPreview()
+    {
+        NamingPreview.Clear();
+        try
+        {
+            var n = TradeNames.Normalize(NamingFromForm());
+            foreach (var name in TradeNames.Preview(n, _openTrade, DateTime.Now)) NamingPreview.Add(name);
+            NamingError = "";
+        }
+        catch (Exception ex)
+        {
+            NamingError = ex.Message;
+        }
+    }
+
+    public override async Task OnNavigatedToAsync()
     {
         var s = _settings.Current;
         MaxQuantity = s.MaxQuantity;
@@ -70,10 +133,22 @@ public sealed partial class SettingsViewModel : PageViewModel
         BackupDirectory = s.BackupDirectory;
         AutoStart = AutoStartSafe();
         AutoAcceptSamePortReplacement = s.AutoAcceptSamePortReplacement;
-        RejectEnabled = s.RejectEnabled;
-        TradeFieldRows.Clear();
-        foreach (var f in s.TradeFields) TradeFieldRows.Add(TradeFieldRow.From(f));
-        return Task.CompletedTask;
+        await LoadOpenTradeAsync();
+        LoadNaming(s.TradeNaming);
+    }
+
+    private async Task LoadOpenTradeAsync()
+    {
+        try
+        {
+            _openTrade = await _trades.GetOpenAsync();
+            OpenTradeText = $"The open trade keeps its name ({_openTrade.Label}). New settings apply from the next trade.";
+        }
+        catch (Exception ex)
+        {
+            _openTrade = null;
+            OpenTradeText = "Could not read the open trade: " + ex.Message;
+        }
     }
 
     private static bool AutoStartSafe()
@@ -95,12 +170,10 @@ public sealed partial class SettingsViewModel : PageViewModel
             BackupDirectory = string.IsNullOrWhiteSpace(BackupDirectory) ? null : BackupDirectory.Trim(),
             AutoStart = AutoStart,
             AutoAcceptSamePortReplacement = AutoAcceptSamePortReplacement,
-            RejectEnabled = RejectEnabled,
-            TradeFields = TradeFieldRows.Select(r => r.ToDefinition()).ToList(),
+            TradeNaming = NamingFromForm(),
         };
         await _settings.SaveAsync(next);
-        TradeFieldRows.Clear();
-        foreach (var f in _settings.Current.TradeFields) TradeFieldRows.Add(TradeFieldRow.From(f));
+        LoadNaming(_settings.Current.TradeNaming);
         ThemeService.Apply(next.Theme);
         if (!App.IsSimulation) AutoStartSet(next.AutoStart);
     }, "Settings saved");
@@ -167,23 +240,4 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (Ui.Confirm($"Restart the application in {target} mode?"))
             App.Restart(!App.IsSimulation);
     }
-}
-
-/// <summary>One editable row of Settings → Trade fields.</summary>
-public sealed partial class TradeFieldRow : ObservableObject
-{
-    [ObservableProperty] private string _label = "";
-    [ObservableProperty] private TradeFieldType _type = TradeFieldType.Text;
-    [ObservableProperty] private bool _required;
-    /// <summary>Dropdown options, comma-separated.</summary>
-    [ObservableProperty] private string _options = "";
-
-    public bool IsDropdown => Type == TradeFieldType.Dropdown;
-    partial void OnTypeChanged(TradeFieldType value) => OnPropertyChanged(nameof(IsDropdown));
-
-    public static TradeFieldRow From(TradeFieldDefinition d) =>
-        new() { Label = d.Label, Type = d.Type, Required = d.Required, Options = string.Join(", ", d.Options ?? []) };
-
-    public TradeFieldDefinition ToDefinition() =>
-        new(Label, Type, Required, Type == TradeFieldType.Dropdown ? Options.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : null);
 }

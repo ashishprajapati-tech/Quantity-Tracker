@@ -2,217 +2,174 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:QuantityTracker.Desktop.ViewModels">
 
+    <!-- Live trade: operator totals | live queue | trade total + Submit -->
     <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
         <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="*" MinWidth="360" />
+                <ColumnDefinition Width="340" />
+            </Grid.ColumnDefinitions>
 
-            <StackPanel Margin="0,0,0,10">
+            <!-- Left: one line per active operator / numpad -->
+            <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,16,0">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource SecondaryButton}" Margin="0" />
-                    <TextBlock Text="Live submission queue" Style="{StaticResource PageTitle}" />
-                </DockPanel>
-                <!-- Trade bar: which trade the queue and the totals are for -->
-                <Border Style="{StaticResource Card}" Padding="12,8" Margin="0,8,0,0">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="Start trade" Command="{Binding StartTradeCommand}" Style="{StaticResource PrimaryButton}"
-                                    Visibility="{Binding CanStartTrade, Converter={StaticResource BoolToVis}}" />
-                            <Button Content="End trade" Command="{Binding EndTradeCommand}" Style="{StaticResource DangerButton}" Margin="0"
-                                    Visibility="{Binding CanEndTrade, Converter={StaticResource BoolToVis}}" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Trade" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <ComboBox Width="300" ItemsSource="{Binding TradeOptions}" SelectedItem="{Binding SelectedTradeOption}" DisplayMemberPath="Label" FontWeight="SemiBold" />
-                            <Border CornerRadius="10" Padding="9,2" Margin="10,0" Background="{DynamicResource InfoSoft}" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding TradeState}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Info}" />
-                            </Border>
-                            <TextBlock Text="{Binding TradeInfo}" Style="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="560" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-                <Border CornerRadius="6" Padding="12,8" Margin="0,8,0,0" Background="{DynamicResource WarningSoft}"
-                        Visibility="{Binding IsTradeRunning, Converter={StaticResource InverseBoolToVis}}">
-                    <TextBlock Text="{Binding RunningTradeText}" Foreground="{DynamicResource Warning}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                </Border>
-            </StackPanel>
-
-            <!-- Totals of the selected trade -->
-            <UniformGrid Grid.Row="1" Columns="6" Margin="0,0,0,12">
-                <Border Style="{StaticResource Card}" Margin="0,0,10,0">
-                    <StackPanel>
-                        <TextBlock Text="Connected devices" Style="{StaticResource Muted}" />
-                        <TextBlock Style="{StaticResource KpiValue}">
-                            <Run Text="{Binding ConnectedDevices, Mode=OneWay}" /><Run Text=" / " Foreground="{DynamicResource TextMuted}" FontSize="22" /><Run Text="{Binding RegisteredDevices, Mode=OneWay}" Foreground="{DynamicResource TextMuted}" FontSize="22" />
-                        </TextBlock>
-                        <TextBlock Text="connected / registered" Style="{StaticResource Muted}" />
+                    <StackPanel DockPanel.Dock="Top" Margin="16,14,16,10">
+                        <TextBlock Text="OPERATORS IN THIS TRADE" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" />
+                        <TextBlock Text="{Binding OperatorCaption}" Style="{StaticResource Muted}" Margin="0,2,0,0" />
                     </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}" Margin="0,0,10,0">
-                    <StackPanel>
-                        <TextBlock Text="Total entries" Style="{StaticResource Muted}" />
-                        <TextBlock Text="{Binding Entries, StringFormat=N0}" Style="{StaticResource KpiValue}" />
-                        <TextBlock Text="this trade" Style="{StaticResource Muted}" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}" Margin="0,0,10,0">
-                    <StackPanel>
-                        <TextBlock Text="Total quantity" Style="{StaticResource Muted}" />
-                        <TextBlock Text="{Binding Quantity, StringFormat=N0}" Style="{StaticResource KpiValue}" />
-                        <TextBlock Text="this trade" Style="{StaticResource Muted}" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}" Margin="0,0,10,0" BorderBrush="{DynamicResource Warning}">
-                    <StackPanel>
-                        <TextBlock Text="Pending" Style="{StaticResource Muted}" />
-                        <TextBlock Text="{Binding PendingCount, StringFormat=N0}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource Warning}" />
-                        <TextBlock Style="{StaticResource Muted}"><Run Text="qty " /><Run Text="{Binding PendingQuantity, StringFormat=N0, Mode=OneWay}" /></TextBlock>
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}" Margin="0,0,10,0">
-                    <StackPanel>
-                        <TextBlock Text="Accepted" Style="{StaticResource Muted}" />
-                        <TextBlock Text="{Binding AcceptedCount, StringFormat=N0}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource Success}" />
-                        <TextBlock Style="{StaticResource Muted}"><Run Text="qty " /><Run Text="{Binding AcceptedQuantity, StringFormat=N0, Mode=OneWay}" /></TextBlock>
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <TextBlock Text="Rejected" Style="{StaticResource Muted}" />
-                        <TextBlock Text="{Binding RejectedCount, StringFormat=N0}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource Danger}" />
-                        <TextBlock Style="{StaticResource Muted}"><Run Text="qty " /><Run Text="{Binding RejectedQuantity, StringFormat=N0, Mode=OneWay}" /></TextBlock>
-                    </StackPanel>
-                </Border>
-            </UniformGrid>
-
-            <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12,4,12,10" Margin="0,0,0,12">
-                <ContentControl Content="{Binding Filter}" ContentTemplate="{StaticResource FilterBarTemplate}" Focusable="False" />
-            </Border>
-
-            <Grid Grid.Row="3">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="300" />
-                </Grid.ColumnDefinitions>
-
-                <Border Style="{StaticResource Card}" Padding="0" Margin="0,0,12,0">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="14,10,14,4">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding QueueCaption}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                            <TextBlock Text="Pending queue (latest first)" Style="{StaticResource SectionTitle}" Margin="0" />
-                        </DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="14,0,14,8">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <Button Command="{Binding AcceptAllCommand}" Style="{StaticResource DoneButton}" Margin="0,0,6,0" IsEnabled="{Binding HasQueue}">
-                                    <TextBlock><Run Text="Accept all" /></TextBlock>
-                                </Button>
-                                <Button Content="Reject all" Command="{Binding RejectAllCommand}" Style="{StaticResource RejectButton}" IsEnabled="{Binding HasQueue}"
-                                        Visibility="{Binding RejectEnabled, Converter={StaticResource BoolToVis}}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <CheckBox Content="Select all" IsChecked="{Binding AllSelected}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <Button Command="{Binding AcceptSelectedCommand}" Style="{StaticResource DoneButton}" Margin="0,0,6,0">
-                                    <TextBlock><Run Text="Accept selected (" /><Run Text="{Binding SelectedCount, Mode=OneWay}" /><Run Text=")" /></TextBlock>
-                                </Button>
-                                <Button Command="{Binding RejectSelectedCommand}" Style="{StaticResource RejectButton}"
-                                        Visibility="{Binding RejectEnabled, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock><Run Text="Reject selected (" /><Run Text="{Binding SelectedCount, Mode=OneWay}" /><Run Text=")" /></TextBlock>
-                                </Button>
-                                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Muted}" Foreground="{DynamicResource Success}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                            </StackPanel>
-                        </DockPanel>
-                        <DataGrid ItemsSource="{Binding Queue}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" BorderThickness="0"
-                                  EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
-                            <DataGrid.RowStyle>
-                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsNew}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource InfoSoft}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </DataGrid.RowStyle>
-                            <DataGrid.Columns>
-                                <DataGridTemplateColumn Width="36">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Serial No." Binding="{Binding Id}" Width="80" />
-                                <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="1.4*" MinWidth="120" />
-                                <DataGridTextColumn Header="Room / Location" Binding="{Binding Location}" Width="*" MinWidth="90" />
-                                <DataGridTextColumn Header="Device" Binding="{Binding Device}" Width="80" />
-                                <DataGridTextColumn Header="Hub / Port" Binding="{Binding HubPort}" Width="1.2*" MinWidth="120" />
-                                <DataGridTemplateColumn Header="Quantity" Width="90" SortMemberPath="Quantity">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Quantity, StringFormat=N0}" FontWeight="Bold" FontSize="16" HorizontalAlignment="Right"
-                                                       FontFamily="{StaticResource NumberFont}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="90" />
-                                <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="75" />
-                                <DataGridTemplateColumn Header="Status" Width="85">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <Border Style="{StaticResource SubmissionPill}" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="12" />
-                                            </Border>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Action" Width="176">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" Margin="0,3">
-                                                <Button Content="Accept" Style="{StaticResource DoneButton}" Margin="0,0,6,0"
-                                                        Command="{Binding DataContext.AcceptCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                        CommandParameter="{Binding}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
-                                                <Button Content="Reject" Style="{StaticResource RejectButton}"
-                                                        Command="{Binding DataContext.RejectCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                        CommandParameter="{Binding}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
-                                                        Visibility="{Binding DataContext.RejectEnabled, RelativeSource={RelativeSource AncestorType=DataGrid}, Converter={StaticResource BoolToVis}}" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </DockPanel>
-                </Border>
-
-                <Border Grid.Column="1" Style="{StaticResource Card}">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top">
-                            <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearActivityCommand}" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0" />
-                            <TextBlock Text="Live activity" Style="{StaticResource SectionTitle}" />
-                        </DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="Discarded entries (no trade running), invalid input, save failures and device connection changes appear here." Style="{StaticResource Muted}" Margin="0,0,0,8" />
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding Activity}">
+                    <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Stroke}" />
+                    <Grid>
+                        <TextBlock Text="Waiting for the first entry…" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,40,0,0" FontSize="14"
+                                   Visibility="{Binding HasOperators, Converter={StaticResource InverseBoolToVis}}" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Operators}" Margin="6" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Style="{StaticResource NoticeBorder}">
+                                        <DockPanel Margin="10,8">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Quantity, StringFormat=N0}" FontFamily="{StaticResource NumberFont}" FontSize="24" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Time}" Style="{StaticResource Muted}" FontSize="11" />
-                                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource Text}" />
+                                                <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" />
                                             </StackPanel>
-                                        </Border>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <!-- Middle: the open trade's entries, newest first (read-only) -->
+            <Border Grid.Column="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,16,0">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="16,14,16,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource Success}" Margin="0,0,6,0" />
+                            <TextBlock Text="Live · newest first" Style="{StaticResource Muted}" />
+                        </StackPanel>
+                        <TextBlock Text="LIVE QUEUE" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Text="Showing the latest 2,000 entries. The totals include all of them." Style="{StaticResource Muted}" Margin="16,6"
+                               Visibility="{Binding QueueCapped, Converter={StaticResource BoolToVis}}" />
+                    <DataGrid ItemsSource="{Binding Queue}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" BorderThickness="0" MinRowHeight="36"
+                              EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True" FontSize="15">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsNew}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource SuccessSoft}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="100" />
+                            <DataGridTextColumn Header="#" Binding="{Binding Sequence}" Width="80" />
+                            <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="*" MinWidth="120" FontWeight="SemiBold" />
+                            <DataGridTemplateColumn Header="Qty" Width="100">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Quantity, StringFormat=+#\,0}" FontWeight="Bold" FontSize="16" HorizontalAlignment="Right"
+                                                   FontFamily="{StaticResource NumberFont}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+
+            <!-- Right: the one total and the one button -->
+            <DockPanel Grid.Column="2">
+                <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,22" Margin="0,0,0,16">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding TradeName}" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock HorizontalAlignment="Center" Style="{StaticResource Muted}"><Run Text="Trade #" /><Run Text="{Binding TradeId, Mode=OneWay}" /></TextBlock>
+                        <TextBlock Text="{Binding Total, StringFormat=N0}" FontFamily="{StaticResource NumberFont}" FontSize="84" FontWeight="Bold"
+                                   Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                        <TextBlock Text="Total quantity" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock HorizontalAlignment="Center" Style="{StaticResource Muted}" Margin="0,4,0,0">
+                            <Run Text="{Binding EntryText, Mode=OneWay}" /><Run Text=" · open since " /><Run Text="{Binding OpenedAt, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="{Binding HasAlerts, Converter={StaticResource BoolToVis}}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearAlertsCommand}" Style="{StaticResource SecondaryButton}" Padding="8,2" Margin="0" />
+                            <TextBlock Text="Alerts" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Alerts}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource NoticeBorder}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Time}" Style="{StaticResource Muted}" FontSize="11" />
+                                            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource Text}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </DockPanel>
                 </Border>
-            </Grid>
+
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,16,0,0" Padding="14,10">
+                    <StackPanel>
+                        <TextBlock Text="{Binding LastSubmitted}" TextWrapping="Wrap" Foreground="{DynamicResource Text}" />
+                        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Button Command="{Binding SubmitCommand}" MinHeight="150" AutomationProperties.Name="Submit trade" Focusable="True"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Button.Style>
+                        <!-- Colours are style setters (not local values) so the disabled trigger can replace them. -->
+                        <Style TargetType="Button">
+                            <Setter Property="Background" Value="{DynamicResource Success}" />
+                            <Setter Property="Foreground" Value="White" />
+                            <Setter Property="BorderBrush" Value="Transparent" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2" CornerRadius="10">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="B" Property="Opacity" Value="0.9" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="B" Property="Opacity" Value="0.78" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceAlt}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+                                    <Setter Property="Cursor" Value="Arrow" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="Submit" FontSize="34" FontWeight="Bold" HorizontalAlignment="Center" />
+                        <TextBlock HorizontalAlignment="Center" FontSize="14" Opacity="0.92" Margin="12,4,12,0" TextWrapping="Wrap" TextAlignment="Center">
+                            <Run Text="Closes " /><Run Text="{Binding TradeName, Mode=OneWay}" /><Run Text=" · next is " /><Run Text="{Binding NextName, Mode=OneWay}" />
+                        </TextBlock>
+                    </StackPanel>
+                </Button>
+            </DockPanel>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

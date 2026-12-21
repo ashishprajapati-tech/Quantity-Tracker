@@ -3,10 +3,11 @@ namespace QuantityTracker.Core.Models;
 /// <summary>Stored as text. <see cref="Done"/> is shown to users as "Accepted" (the stored value predates trades).</summary>
 public enum SubmissionStatus
 {
+    /// <summary>Recorded in the open trade, not yet submitted.</summary>
     Pending = 0,
-    /// <summary>Accepted by the administrator.</summary>
+    /// <summary>Accepted: its trade was submitted.</summary>
     Done = 1,
-    /// <summary>Rejected by the administrator (only when Reject is enabled in Settings). Final, like Done.</summary>
+    /// <summary>Rejected by an administrator in an earlier version. No longer produced; kept for old records.</summary>
     Rejected = 2,
 }
 

@@ -22,15 +22,13 @@ public sealed partial class ReportsViewModel : PageViewModel
     private readonly CsvExporter _csv;
     private readonly AppPaths _paths;
     private readonly RuntimeContext _context;
-    private readonly ITradeService _trades;
     private ReportResult? _last;
     private ReportRequest? _lastRequest;
     private bool _loaded;
 
     public ReportsViewModel(IReportingService reports, IOperatorService operators, IDeviceRepository devices, ISettingsService settings,
-        CsvExporter csv, AppPaths paths, RuntimeContext context, ITradeService trades)
+        CsvExporter csv, AppPaths paths, RuntimeContext context)
     {
-        _trades = trades;
         _reports = reports;
         _operators = operators;
         _devices = devices;
@@ -38,7 +36,7 @@ public sealed partial class ReportsViewModel : PageViewModel
         _csv = csv;
         _paths = paths;
         _context = context;
-        Filter = new FilterBarViewModel(showStatus: false, showSearch: false, showTrade: true) { FromDate = DateTime.Today, ToDate = DateTime.Today };
+        Filter = new FilterBarViewModel(showStatus: false, showSearch: false, showTrade: false) { FromDate = DateTime.Today, ToDate = DateTime.Today };
         _selectedType = Types[0];
     }
 
@@ -49,11 +47,10 @@ public sealed partial class ReportsViewModel : PageViewModel
     public IReadOnlyList<ReportTypeOption> Types { get; } =
     [
         new(ReportType.OperatorWise, "Operator-wise quantity"),
-        new(ReportType.TradeWise, "Trade-wise (one row per trade, with fields)"),
         new(ReportType.DeviceWise, "Device-wise"),
         new(ReportType.RoomWise, "Room-wise"),
         new(ReportType.DateWise, "Date-wise"),
-        new(ReportType.PendingVsProcessed, "Pending / accepted / rejected"),
+        new(ReportType.PendingVsProcessed, "Pending / accepted"),
         new(ReportType.DailySummary, "Daily summary (date × operator)"),
     ];
 
@@ -62,23 +59,12 @@ public sealed partial class ReportsViewModel : PageViewModel
     [ObservableProperty] private string? _reportTitle;
     [ObservableProperty] private string? _notes;
 
-    /// <summary>Set by the Trades page: open the operator-wise report of this trade.</summary>
-    public int? PendingTradeId { get; set; }
-
     public override async Task OnNavigatedToAsync()
     {
         if (!_loaded)
         {
             await Filter.LoadOptionsAsync(_operators, _devices);
             _loaded = true;
-        }
-        await Filter.LoadTradesAsync(_trades);
-        if (PendingTradeId is int trade)
-        {
-            PendingTradeId = null;
-            Filter.SelectTrade(trade);
-            SelectedType = Types.First(t => t.Type == ReportType.OperatorWise);
-            await GenerateCommand.ExecuteAsync(null);
         }
     }
 
@@ -100,7 +86,7 @@ public sealed partial class ReportsViewModel : PageViewModel
     {
         var from = DateOnly.FromDateTime(Filter.FromDate ?? DateTime.Today);
         var to = DateOnly.FromDateTime(Filter.ToDate ?? Filter.FromDate ?? DateTime.Today);
-        var request = new ReportRequest(SelectedType.Type, from, to, Filter.SelectedOperator?.Id, Filter.SelectedDevice?.Id, Filter.Room, Filter.TradeId, Filter.WithoutTrade);
+        var request = new ReportRequest(SelectedType.Type, from, to, Filter.SelectedOperator?.Id, Filter.SelectedDevice?.Id, Filter.Room);
         var report = await _reports.GenerateAsync(request);
 
         var table = new DataTable();

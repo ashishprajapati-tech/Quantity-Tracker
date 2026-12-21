@@ -5,7 +5,7 @@ using QuantityTracker.Infrastructure.Data;
 
 namespace QuantityTracker.Infrastructure.Repositories;
 
-public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory, DbWriteQueue queue, IClock clock) : ISubmissionRepository
+public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory, DbWriteQueue queue, ISettingsService settings, IClock clock) : ISubmissionRepository
 {
     public Task<CreateSubmissionResult> CreateAsync(NewSubmission n, CancellationToken ct = default) =>
         queue.EnqueueAsync(async (db, c) =>
@@ -20,10 +20,9 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
             if (device.IsRetired) throw new SubmissionRejectedException($"{device.LogicalDeviceId} has been removed");
             var op = device.AssignedOperator ?? throw new SubmissionRejectedException($"No operator is assigned to {device.LogicalDeviceId}");
             if (!op.IsActive) throw new SubmissionRejectedException($"Operator {op.Name} is inactive");
-            // Entries are only recorded while a trade is running (checked inside the write transaction, so a trade ended
-            // a moment earlier is always seen).
-            var tradeId = await db.Trades.Where(t => t.Status == TradeStatus.Running).Select(t => (int?)t.Id).FirstOrDefaultAsync(c)
-                          ?? throw new SubmissionRejectedException(NoTradeRunningMessage);
+            // Always recorded in the open trade, read inside the write transaction: an entry committed after Submit belongs to the
+            // next trade, never to the submitted one.
+            var trade = await TradeLifecycle.GetOrOpenAsync(db, settings.Current.TradeNaming, clock.UtcNow, "system", c);
 
             var sequence = await FcfsSequenceAllocator.ReserveAsync(db, 1, c);
             var s = new Submission
@@ -43,42 +42,13 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
                 CreatedAtUtc = clock.UtcNow,
                 Source = n.Source,
                 FcfsSequence = sequence,
-                SourceType = SubmissionSourceType.Desktop,
-                TradeId = tradeId,
+                TradeId = trade.Id,
             };
             db.Submissions.Add(s);
             device.LastSeenAt = n.SubmittedAtUtc;
             await db.SaveChangesAsync(c);
             await tx.CommitAsync(c);
             return new CreateSubmissionResult(s, false);
-        }, ct);
-
-    public const string NoTradeRunningMessage = "No trade is running – entry discarded";
-
-    /// <summary>Accepts one entry. False when it is not Pending any more (double-click safe).</summary>
-    public async Task<bool> MarkDoneAsync(long id, string user, DateTime processedAtUtc, CancellationToken ct = default) =>
-        (await ProcessAsync([id], SubmissionStatus.Done, user, processedAtUtc, ct)).Count == 1;
-
-    public Task<IReadOnlyList<Submission>> ProcessAsync(IReadOnlyCollection<long> ids, SubmissionStatus status, string user, DateTime processedAtUtc, CancellationToken ct = default)
-    {
-        if (ids.Count > SubmissionProcessing.MaxIdsPerCall) throw new DomainValidationException($"At most {SubmissionProcessing.MaxIdsPerCall:N0} entries can be selected at once.");
-        var list = ids.Distinct().ToList();
-        return queue.EnqueueAsync(async (db, c) =>
-        {
-            await using var tx = await db.Database.BeginTransactionAsync(c);
-            var rows = await SubmissionProcessing.ApplyAsync(db, db.Submissions.Where(s => list.Contains(s.Id)), status, user, "desktop:" + user, processedAtUtc, c);
-            await tx.CommitAsync(c);
-            return rows;
-        }, ct);
-    }
-
-    public Task<IReadOnlyList<Submission>> ProcessTradeAsync(int? tradeId, long upToSequence, SubmissionStatus status, string user, DateTime processedAtUtc, CancellationToken ct = default) =>
-        queue.EnqueueAsync(async (db, c) =>
-        {
-            await using var tx = await db.Database.BeginTransactionAsync(c);
-            var rows = await SubmissionProcessing.ApplyAsync(db, SubmissionProcessing.OfTrade(db, tradeId, upToSequence), status, user, "desktop:" + user, processedAtUtc, c);
-            await tx.CommitAsync(c);
-            return rows;
         }, ct);
 
     public async Task<IReadOnlyList<Submission>> QueryAsync(SubmissionQuery q, CancellationToken ct = default)
@@ -94,6 +64,11 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
         if (q.Status is { } st) query = query.Where(s => s.Status == st);
         if (q.TradeId is { } trade) query = query.Where(s => s.TradeId == trade);
         else if (q.WithoutTrade) query = query.Where(s => s.TradeId == null);
+        if (q.TradeIds is { } trades)
+        {
+            var ids = trades.ToList();
+            query = query.Where(s => s.TradeId != null && ids.Contains(s.TradeId.Value));
+        }
         if (q.FromUtc is { } from) query = query.Where(s => s.SubmittedAtUtc >= from);
         if (q.ToUtcExclusive is { } to) query = query.Where(s => s.SubmittedAtUtc < to);
         if (q.OperatorId is { } op) query = query.Where(s => s.OperatorId == op);

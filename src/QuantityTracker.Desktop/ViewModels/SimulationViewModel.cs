@@ -161,12 +161,7 @@ public sealed partial class SimulationViewModel : PageViewModel
     [RelayCommand]
     private Task Burst() => RunAsync(async () =>
     {
-        if (await _trades.GetRunningAsync() is null)
-        {
-            BurstResult = "Not run – no trade is running, so every entry would be discarded. Create and start a trade on the Trades page first.";
-            BurstPassed = false;
-            return;
-        }
+        await _trades.GetOpenAsync(); // entries always go to the open trade (opened here if missing)
         BurstResult = "Running…";
         var max = Math.Min(_settings.Current.MaxQuantity, 999);
         var r = await Task.Run(() => _sim.RunConcurrentBurstAsync(Math.Clamp(BurstRounds, 1, 500), max));

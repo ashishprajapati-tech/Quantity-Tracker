@@ -133,8 +133,8 @@ public sealed partial class FilterBarViewModel : ObservableObject
     public ObservableCollection<Option> Operators { get; } = [];
     public ObservableCollection<Option> Devices { get; } = [];
     public ObservableCollection<string> Rooms { get; } = [];
-    public IReadOnlyList<string> Statuses { get; } = ["All", SubmissionStatusText.Pending, SubmissionStatusText.Accepted, SubmissionStatusText.Rejected];
-    /// <summary>Trade id → "#id name" for the Trade column.</summary>
+    public IReadOnlyList<string> Statuses { get; } = ["All", SubmissionStatusText.Pending, SubmissionStatusText.Accepted];
+    /// <summary>Trade id → "name (#id)" for the Trade column.</summary>
     public Dictionary<int, string> TradeLabels { get; } = [];
 
     [ObservableProperty] private Option? _selectedTrade;
@@ -197,9 +197,10 @@ public sealed partial class FilterBarViewModel : ObservableObject
         }
     }
 
+    /// <summary>The trade filter lists the most recent trades (older ones: use the Trade report).</summary>
     public async Task LoadTradesAsync(ITradeService trades)
     {
-        var list = await trades.GetAllAsync();
+        var list = await trades.QueryAsync(new TradeQuery { Take = 500 });
         _suspend = true;
         try
         {
@@ -291,6 +292,6 @@ public sealed partial class FilterBarViewModel : ObservableObject
 
 public static class TradeOption
 {
-    public static string State(TradeStatus s) => s switch { TradeStatus.Running => "Running", TradeStatus.Draft => "Draft", _ => "Ended" };
-    public static string Label(Trade t) => $"{(t.Status == TradeStatus.Running ? "● " : "")}#{t.Id} {t.Name} – {State(t.Status)}";
+    public static string State(TradeStatus s) => s == TradeStatus.Open ? "Open" : "Submitted";
+    public static string Label(Trade t) => $"{(t.Status == TradeStatus.Open ? "● " : "")}{t.Name} (#{t.Id})";
 }

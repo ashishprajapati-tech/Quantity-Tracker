@@ -25,42 +25,51 @@
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="Accepting entries" Style="{StaticResource SectionTitle}" />
-                                <CheckBox IsChecked="{Binding RejectEnabled}">
-                                    <TextBlock TextWrapping="Wrap" Text="Enable the Reject button (otherwise entries can only be accepted)" />
+                                <TextBlock Text="Trade naming" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Each new trade is named automatically when the previous one is submitted. Every trade also keeps a running number (#)."
+                                           Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <RadioButton GroupName="NamingMode" Content="Pattern with a counter" IsChecked="{Binding NamingIsPattern}" />
+                                <RadioButton GroupName="NamingMode" Content="Fixed list of names, used in order" IsChecked="{Binding NamingIsList}" Margin="0,4,0,0" />
+
+                                <StackPanel Margin="0,10,0,0" Visibility="{Binding NamingIsPattern, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Pattern" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Text="{Binding NamingPattern, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource NumberFont}" />
+                                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                               Text="{}{n} counter · {n:2} counter with 2 digits (01, 02 …) · {yyyy} or {yy} year · {MM} month · {dd} day" />
+                                    <TextBlock Text="Counter starts at" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Text="{Binding NamingCounterStart, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" />
+                                </StackPanel>
+
+                                <StackPanel Margin="0,10,0,0" Visibility="{Binding NamingIsList, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Names (one per line)" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Text="{Binding NamingNames, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap"
+                                             Height="130" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" />
+                                    <TextBlock Text="When the list runs out" Style="{StaticResource FieldLabel}" />
+                                    <RadioButton GroupName="NamingEnd" Content="Start again from the top with a number (Lot A-2, Lot B-2 …)" IsChecked="{Binding NamingListRepeats}" />
+                                    <RadioButton GroupName="NamingEnd" Content="Continue with numbered trades (Trade 6, Trade 7 …)" IsChecked="{Binding NamingListNumbers}" Margin="0,4,0,0" />
+                                </StackPanel>
+
+                                <CheckBox IsChecked="{Binding NamingResetDaily}" Margin="0,10,0,0">
+                                    <TextBlock TextWrapping="Wrap" Text="Start again every day (counter back to its start / back to the first name)" />
                                 </CheckBox>
-                                <TextBlock Text="Accept and Reject are final and record the date, time and Windows user." Style="{StaticResource Muted}" Margin="0,6,0,0" />
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel>
-                                <TextBlock Text="Trade fields" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="The fields shown on the New Trade form. Changing them does not alter trades already created." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                <ItemsControl ItemsSource="{Binding TradeFieldRows}" Focusable="False">
+
+                                <TextBlock Text="Next trades will be named" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Text="{Binding NamingError}" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding NamingPreview}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid Margin="0,0,0,6">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="100" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="60" ToolTip="Field name" Margin="0,0,6,0" />
-                                                <ComboBox Grid.Column="1" ItemsSource="{Binding DataContext.FieldTypes, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                          SelectedItem="{Binding Type}" Margin="0,0,6,0" />
-                                                <CheckBox Grid.Column="2" Content="Required" IsChecked="{Binding Required}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                                <TextBox Grid.Column="3" Text="{Binding Options, UpdateSourceTrigger=PropertyChanged}" ToolTip="Dropdown options, comma-separated"
-                                                         IsEnabled="{Binding IsDropdown}" Margin="0,0,6,0" />
-                                                <Button Grid.Column="4" Content="Remove" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0"
-                                                        Command="{Binding DataContext.RemoveTradeFieldCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                                            </Grid>
+                                            <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="4" Padding="7,2" Margin="0,0,6,6">
+                                                <TextBlock Text="{Binding}" FontFamily="{StaticResource NumberFont}" />
+                                            </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <TextBlock Text="Name · type · required · options (Dropdown only, comma-separated)" Style="{StaticResource Muted}" Margin="0,0,0,6" />
-                                <Button Content="Add field" Command="{Binding AddTradeFieldCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding OpenTradeText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">

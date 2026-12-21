@@ -11,7 +11,7 @@
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Text="Submission history" Style="{StaticResource PageTitle}" />
-                    <TextBlock Text="All pending, accepted and rejected records. Accepting or rejecting never deletes a record." Style="{StaticResource Muted}" />
+                    <TextBlock Text="Every numpad entry. Entries are Pending while their trade is open and become Accepted when the trade is submitted on the Live trade screen." Style="{StaticResource Muted}" />
                 </StackPanel>
             </DockPanel>
             <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,4,12,10" Margin="0,0,0,12">
@@ -45,23 +45,8 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Accepted / rejected at" Binding="{Binding ProcessedAt}" Width="140" />
+                        <DataGridTextColumn Header="Accepted at" Binding="{Binding ProcessedAt}" Width="140" />
                         <DataGridTextColumn Header="By" Binding="{Binding ProcessedBy}" Width="90" />
-                        <DataGridTemplateColumn Header="Action" Width="176">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" Margin="0,3" Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}">
-                                        <Button Content="Accept" Style="{StaticResource DoneButton}" Margin="0,0,6,0"
-                                                Command="{Binding DataContext.AcceptCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                CommandParameter="{Binding}" />
-                                        <Button Content="Reject" Style="{StaticResource RejectButton}"
-                                                Visibility="{Binding DataContext.RejectEnabled, RelativeSource={RelativeSource AncestorType=DataGrid}, Converter={StaticResource BoolToVis}}"
-                                                Command="{Binding DataContext.RejectCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                CommandParameter="{Binding}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>

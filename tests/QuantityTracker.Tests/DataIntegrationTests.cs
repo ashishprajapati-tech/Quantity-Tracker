@@ -73,21 +73,22 @@ public class DataIntegrationTests
 
     // Test 14
     [Fact]
-    public async Task Done_removes_from_pending_but_keeps_history_and_is_idempotent()
+    public async Task Submit_accepts_the_entries_but_keeps_history_and_a_second_click_does_nothing()
     {
         await using var h = await TestHarness.CreateAsync();
         var (sim, _, _) = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A");
         h.Source.Type(sim, "30\n");
         await h.SettleAsync();
         var s = Assert.Single(await h.AllSubmissionsAsync());
+        Assert.Equal(SubmissionStatus.Pending, s.Status);
 
-        Assert.True(await h.SubmissionService.MarkDoneAsync(s.Id));
-        Assert.False(await h.SubmissionService.MarkDoneAsync(s.Id)); // double click
+        var trade = (await h.Trades.GetOpenAsync()).Id;
+        Assert.NotNull(await h.Trades.SubmitAsync(trade, "tester"));
+        Assert.Null(await h.Trades.SubmitAsync(trade, "tester")); // double click
 
         var pending = await h.Submissions.QueryAsync(new SubmissionQuery { Status = SubmissionStatus.Pending });
         Assert.Empty(pending);
-        var all = await h.AllSubmissionsAsync();
-        var done = Assert.Single(all);
+        var done = Assert.Single(await h.AllSubmissionsAsync());
         Assert.Equal(SubmissionStatus.Done, done.Status);
         Assert.NotNull(done.ProcessedAtUtc);
         Assert.Equal("tester", done.ProcessedBy);
@@ -100,12 +101,12 @@ public class DataIntegrationTests
         await using var h = await TestHarness.CreateAsync();
         var a = await h.AddNumpadAsync("USB-01", 1, 1, "Operator A", room: "Room 1");
         var b = await h.AddNumpadAsync("USB-02", 1, 2, "Operator B", room: "Room 2");
-        foreach (var q in new[] { "10", "20", "30" }) { h.Source.Type(a.Sim, q + "\n"); await h.SettleAsync(); }
-        foreach (var q in new[] { "5", "7" }) { h.Source.Type(b.Sim, q + "\n"); await h.SettleAsync(); }
-
-        var all = await h.AllSubmissionsAsync();
-        await h.SubmissionService.MarkDoneAsync(all.First(s => s.Quantity == 20).Id);
-        await h.SubmissionService.MarkDoneAsync(all.First(s => s.Quantity == 7).Id);
+        // first trade: A 20, B 7 → submitted (accepted); then A 10 + 30, B 5 stay pending in the open trade
+        h.Source.Type(a.Sim, "20\n"); await h.SettleAsync();
+        h.Source.Type(b.Sim, "7\n"); await h.SettleAsync();
+        await h.SubmitOpenTradeAsync();
+        foreach (var q in new[] { "10", "30" }) { h.Source.Type(a.Sim, q + "\n"); await h.SettleAsync(); }
+        h.Source.Type(b.Sim, "5\n"); await h.SettleAsync();
 
         var totals = await h.Submissions.GetTotalsAsync(null, null);
         Assert.Equal(new SubmissionTotals(3, 45, 5, 72, 2, 27), totals);

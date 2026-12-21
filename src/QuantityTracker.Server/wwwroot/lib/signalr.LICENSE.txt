@@ -1,3 +1,0 @@
-signalr.min.js — @microsoft/signalr 8.0.29 (npm), browser build.
-Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License.
-https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt

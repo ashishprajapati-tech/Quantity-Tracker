@@ -1,198 +1,271 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QuantityTracker.Core.Models;
 using QuantityTracker.Core.Services;
 using QuantityTracker.Desktop.Services;
+using QuantityTracker.Infrastructure;
+using QuantityTracker.Infrastructure.Services;
 
 namespace QuantityTracker.Desktop.ViewModels;
 
 /// <summary>
-/// Trades: create (with the custom fields from Settings), start, end, edit and delete. Only one trade runs at a time;
-/// numpad entries are recorded only while a trade is running.
+/// Trade report: every trade with its open and submit times (to the second), who submitted it and its totals, filtered by
+/// date, name, operator, numpad and submitter. Selecting a trade lists its entries. Both lists export to CSV.
 /// </summary>
 public sealed partial class TradesViewModel : PageViewModel
 {
-    private readonly ITradeService _trades;
-    private readonly ISettingsService _settings;
-    private readonly RuntimeContext _context;
+    private const int MaxTrades = 2000;
+    private static readonly Option AllOperators = new(null, "All operators");
+    private static readonly Option AllDevices = new(null, "All numpads");
+    private const string Everyone = "Everyone";
 
-    public TradesViewModel(ITradeService trades, ISettingsService settings, RuntimeContext context)
+    private readonly ITradeService _trades;
+    private readonly ISubmissionRepository _submissions;
+    private readonly IOperatorService _operators;
+    private readonly IDeviceRepository _devices;
+    private readonly ISettingsService _settings;
+    private readonly CsvExporter _csv;
+    private readonly AppPaths _paths;
+    private readonly RuntimeContext _context;
+    private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private bool _suspend;
+
+    public TradesViewModel(ITradeService trades, ISubmissionRepository submissions, IOperatorService operators, IDeviceRepository devices,
+        ISettingsService settings, CsvExporter csv, AppPaths paths, RuntimeContext context)
     {
         _trades = trades;
+        _submissions = submissions;
+        _operators = operators;
+        _devices = devices;
         _settings = settings;
+        _csv = csv;
+        _paths = paths;
         _context = context;
-        trades.Changed += t => Ui.Post(() => _ = RunAsync(ReloadAsync));
+        _fromDate = DateTime.Today;
+        _toDate = DateTime.Today;
+        _selectedOperator = AllOperators;
+        _selectedDevice = AllDevices;
+        _selectedSubmitter = Everyone;
+        OperatorOptions.Add(AllOperators);
+        DeviceOptions.Add(AllDevices);
+        Submitters.Add(Everyone);
+        _debounce.Tick += (_, _) =>
+        {
+            _debounce.Stop();
+            _ = RunAsync(ReloadAsync);
+        };
+        trades.Changed += _ => Ui.Post(Schedule);
     }
 
-    public override string Title => "Trades";
+    public override string Title => "Trade report";
     public override string Icon => "\uE8F1";
 
     public ObservableCollection<TradeRowViewModel> Trades { get; } = [];
-    public ObservableCollection<TradeFieldInput> Fields { get; } = [];
+    public ObservableCollection<TradeEntryRow> Entries { get; } = [];
+    public ObservableCollection<Option> OperatorOptions { get; } = [];
+    public ObservableCollection<Option> DeviceOptions { get; } = [];
+    public ObservableCollection<string> Submitters { get; } = [];
 
-    [ObservableProperty] private string _name = "";
-    [ObservableProperty] private int? _editingId;
-    [ObservableProperty] private string _formTitle = "New trade";
-    [ObservableProperty] private string _saveText = "Create trade";
-    [ObservableProperty] private string _runningText = "";
-    [ObservableProperty] private bool _isRunning;
+    [ObservableProperty] private DateTime? _fromDate;
+    [ObservableProperty] private DateTime? _toDate;
+    [ObservableProperty] private string _nameFilter = "";
+    [ObservableProperty] private Option? _selectedOperator;
+    [ObservableProperty] private Option? _selectedDevice;
+    [ObservableProperty] private string? _selectedSubmitter;
+    [ObservableProperty] private TradeRowViewModel? _selectedTrade;
+    [ObservableProperty] private string _caption = "";
+    [ObservableProperty] private string _entriesTitle = "Entries";
+    [ObservableProperty] private string _entriesCaption = "";
 
-    public bool IsEditing => EditingId is not null;
-    partial void OnEditingIdChanged(int? value)
+    partial void OnFromDateChanged(DateTime? value) => Schedule();
+    partial void OnToDateChanged(DateTime? value) => Schedule();
+    partial void OnNameFilterChanged(string value) => Schedule();
+    partial void OnSelectedOperatorChanged(Option? value) => Schedule();
+    partial void OnSelectedDeviceChanged(Option? value) => Schedule();
+    partial void OnSelectedSubmitterChanged(string? value) => Schedule();
+    partial void OnSelectedTradeChanged(TradeRowViewModel? value) => _ = RunAsync(LoadEntriesAsync);
+
+    private void Schedule()
     {
-        OnPropertyChanged(nameof(IsEditing));
-        FormTitle = value is int id ? $"Edit trade #{id}" : "New trade";
-        SaveText = value is null ? "Create trade" : "Save changes";
+        if (_suspend) return;
+        _debounce.Stop();
+        _debounce.Start();
     }
 
     public override async Task OnNavigatedToAsync()
     {
-        if (EditingId is null) ResetForm();
-        await RunAsync(ReloadAsync);
+        await RunAsync(async () =>
+        {
+            await LoadOptionsAsync();
+            await ReloadAsync();
+        });
     }
+
+    private async Task LoadOptionsAsync()
+    {
+        var ops = await _operators.GetOperatorsAsync();
+        var devs = await _devices.GetAllAsync(includeRetired: true);
+        var people = await _trades.GetSubmittersAsync();
+        _suspend = true;
+        try
+        {
+            var op = SelectedOperator?.Id;
+            var dev = SelectedDevice?.Id;
+            var who = SelectedSubmitter;
+            OperatorOptions.Clear();
+            OperatorOptions.Add(AllOperators);
+            foreach (var o in ops.OrderBy(o => o.Operator.Name, StringComparer.CurrentCultureIgnoreCase))
+                OperatorOptions.Add(new Option(o.Operator.Id, o.Operator.IsActive ? o.Operator.Name : o.Operator.Name + " (inactive)"));
+            DeviceOptions.Clear();
+            DeviceOptions.Add(AllDevices);
+            foreach (var d in devs.OrderBy(d => d.LogicalDeviceId)) DeviceOptions.Add(new Option(d.Id, d.IsRetired ? d.LogicalDeviceId + " (removed)" : d.LogicalDeviceId));
+            Submitters.Clear();
+            Submitters.Add(Everyone);
+            foreach (var p in people) Submitters.Add(p);
+            SelectedOperator = OperatorOptions.FirstOrDefault(o => o.Id == op) ?? AllOperators;
+            SelectedDevice = DeviceOptions.FirstOrDefault(o => o.Id == dev) ?? AllDevices;
+            SelectedSubmitter = Submitters.Contains(who ?? "") ? who : Everyone;
+        }
+        finally
+        {
+            _suspend = false;
+        }
+    }
+
+    private TradeQuery Query() => new()
+    {
+        From = FromDate is { } f ? DateOnly.FromDateTime(f) : null,
+        To = ToDate is { } t ? DateOnly.FromDateTime(t) : null,
+        Name = string.IsNullOrWhiteSpace(NameFilter) ? null : NameFilter.Trim(),
+        OperatorId = SelectedOperator?.Id,
+        DeviceId = SelectedDevice?.Id,
+        SubmittedBy = SelectedSubmitter is null or Everyone ? null : SelectedSubmitter,
+        Take = MaxTrades,
+    };
 
     private async Task ReloadAsync()
     {
-        var list = await _trades.GetAllAsync();
+        var keep = SelectedTrade?.Id;
+        var list = await _trades.QueryAsync(Query());
         Trades.Clear();
-        var anyRunning = list.Any(t => t.Trade.Status == TradeStatus.Running);
-        foreach (var t in list) Trades.Add(new TradeRowViewModel(t, anyRunning));
-        var running = list.FirstOrDefault(t => t.Trade.Status == TradeStatus.Running)?.Trade;
-        IsRunning = running is not null;
-        RunningText = running is null
-            ? "No trade is running: numpad entries are discarded. Create a trade (or pick a draft below) and press Start."
-            : $"Running: {running.Label} since {running.StartedAtUtc?.ToLocalTime():yyyy-MM-dd HH:mm}. Entries are recorded under this trade.";
+        foreach (var t in list) Trades.Add(new TradeRowViewModel(t));
+        var narrowed = SelectedOperator?.Id is not null || SelectedDevice?.Id is not null;
+        Caption = $"{list.Count:N0} trade{(list.Count == 1 ? "" : "s")}{(list.Count >= MaxTrades ? $" (the latest {MaxTrades:N0})" : "")} · " +
+                  $"{list.Sum(t => t.Totals.Entries):N0} entries · quantity {list.Sum(t => t.Totals.Quantity):N0}" +
+                  (narrowed ? " (only the chosen operator / numpad)" : "");
+        SelectedTrade = Trades.FirstOrDefault(t => t.Id == keep) ?? Trades.FirstOrDefault();
+        if (SelectedTrade is null) await LoadEntriesAsync();
     }
 
-    private void ResetForm(Trade? trade = null)
+    private async Task LoadEntriesAsync()
     {
-        EditingId = trade?.Id;
-        Name = trade?.Name ?? "";
-        Fields.Clear();
-        var values = trade?.Fields ?? [];
-        foreach (var d in _settings.Current.TradeFields)
-            Fields.Add(new TradeFieldInput(d, values.FirstOrDefault(v => string.Equals(v.Label, d.Label, StringComparison.OrdinalIgnoreCase))?.Value));
-    }
-
-    [RelayCommand]
-    private Task Save() => RunAsync(async () =>
-    {
-        var input = new TradeInput(Name, Fields.ToDictionary(f => f.Label, f => (string?)f.Value, StringComparer.OrdinalIgnoreCase));
-        if (EditingId is int id)
+        Entries.Clear();
+        if (SelectedTrade is not { } t)
         {
-            await _trades.UpdateAsync(id, input, _context.UserName);
-            StatusMessage = $"Trade #{id} saved.";
+            EntriesTitle = "Entries";
+            EntriesCaption = "";
+            return;
         }
-        else
+        var rows = await _submissions.QueryAsync(new SubmissionQuery
         {
-            var t = await _trades.CreateAsync(input, _context.UserName);
-            StatusMessage = $"Trade {t.Label} created as Draft. Press Start when the trade begins.";
+            TradeId = t.Id, OperatorId = SelectedOperator?.Id, DeviceId = SelectedDevice?.Id, Take = 100_000,
+        });
+        foreach (var s in rows.OrderBy(s => s.FcfsSequence)) Entries.Add(new TradeEntryRow(s));
+        EntriesTitle = $"{t.Name} · entries";
+        EntriesCaption = $"{Entries.Count:N0} entries · quantity {Entries.Sum(e => (long)e.Quantity):N0}";
+    }
+
+    [RelayCommand]
+    private void QuickRange(string range)
+    {
+        var today = DateTime.Today;
+        _suspend = true;
+        (FromDate, ToDate) = range switch
+        {
+            "yesterday" => (today.AddDays(-1), today.AddDays(-1)),
+            "week" => (today.AddDays(-6), today),
+            "month" => (new DateTime(today.Year, today.Month, 1), today),
+            _ => (today, today),
+        };
+        _suspend = false;
+        Schedule();
+    }
+
+    [RelayCommand]
+    private void ClearFilters()
+    {
+        _suspend = true;
+        FromDate = null;
+        ToDate = null;
+        NameFilter = "";
+        SelectedOperator = AllOperators;
+        SelectedDevice = AllDevices;
+        SelectedSubmitter = Everyone;
+        _suspend = false;
+        Schedule();
+    }
+
+    [RelayCommand]
+    private Task Refresh() => RunAsync(async () =>
+    {
+        await LoadOptionsAsync();
+        await ReloadAsync();
+    });
+
+    private string ExportDir => _settings.Current.CsvExportDirectory ?? _paths.ExportDir;
+
+    [RelayCommand]
+    private Task ExportTrades() => RunAsync(async () =>
+    {
+        var list = await _trades.QueryAsync(Query());
+        var path = await _csv.WriteTradesAsync(ExportDir, list, _context.IsSimulation);
+        StatusMessage = $"Exported {list.Count:N0} trades to {path}";
+        Ui.SelectFile(path);
+    });
+
+    [RelayCommand]
+    private Task ExportEntries() => RunAsync(async () =>
+    {
+        var list = await _trades.QueryAsync(Query());
+        if (list.Count == 0)
+        {
+            Ui.Info("No trades match the filters.");
+            return;
         }
-        ResetForm();
+        var names = list.ToDictionary(t => t.Trade.Id, t => t.Trade.Name);
+        var rows = await _submissions.QueryAsync(new SubmissionQuery
+        {
+            TradeIds = names.Keys.ToList(), OperatorId = SelectedOperator?.Id, DeviceId = SelectedDevice?.Id, Take = 1_000_000,
+        });
+        var path = await _csv.WriteSubmissionsAsync(ExportDir, rows.OrderBy(s => s.FcfsSequence), _context.IsSimulation, names);
+        StatusMessage = $"Exported {rows.Count:N0} entries of {list.Count:N0} trades to {path}";
+        Ui.SelectFile(path);
     });
 
     [RelayCommand]
-    private void CancelEdit() => ResetForm();
-
-    [RelayCommand]
-    private void Edit(TradeRowViewModel? row)
-    {
-        if (row is null) return;
-        ResetForm(row.Trade);
-    }
-
-    [RelayCommand]
-    private Task Start(TradeRowViewModel? row) => RunAsync(async () =>
-    {
-        if (row is null) return;
-        if (!Ui.Confirm($"Start trade {row.Trade.Label}?\n\nFrom now on every numpad entry is recorded under this trade.")) return;
-        await _trades.StartAsync(row.Trade.Id, _context.UserName);
-        StatusMessage = $"Trade {row.Trade.Label} started.";
-    });
-
-    [RelayCommand]
-    private Task End(TradeRowViewModel? row) => RunAsync(async () =>
-    {
-        if (row is null) return;
-        var pending = row.Totals.PendingCount;
-        if (!Ui.Confirm($"End trade {row.Trade.Label}?\n\nNumpad entries are discarded until another trade is started." +
-                        (pending > 0 ? $"\n{pending:N0} entries are still pending; they can still be accepted after the trade has ended." : ""))) return;
-        await _trades.CloseAsync(row.Trade.Id, _context.UserName);
-        StatusMessage = $"Trade {row.Trade.Label} ended.";
-    });
-
-    [RelayCommand]
-    private Task Delete(TradeRowViewModel? row) => RunAsync(async () =>
-    {
-        if (row is null) return;
-        if (!Ui.Confirm($"Delete draft trade {row.Trade.Label}?")) return;
-        await _trades.DeleteAsync(row.Trade.Id, _context.UserName);
-        if (EditingId == row.Trade.Id) ResetForm();
-        StatusMessage = $"Trade {row.Trade.Label} deleted.";
-    });
-
-    [RelayCommand]
-    private void OperatorReport(TradeRowViewModel? row)
-    {
-        if (row is null) return;
-        ((MainViewModel)App.Services.GetService(typeof(MainViewModel))!).NavigateToReports(row.Trade.Id);
-    }
-
-    [RelayCommand]
-    private Task Refresh() => RunAsync(ReloadAsync);
+    private void OpenExportFolder() => Ui.OpenFolder(ExportDir);
 }
 
-public sealed class TradeRowViewModel(TradeSummary summary, bool anotherRunning)
+public sealed class TradeRowViewModel(TradeSummary summary)
 {
     public Trade Trade { get; } = summary.Trade;
     public TradeTotals Totals { get; } = summary.Totals;
     public int Id => Trade.Id;
     public string Name => Trade.Name;
+    public bool IsOpen => Trade.Status == TradeStatus.Open;
     public string State => TradeOption.State(Trade.Status);
-    public string Fields => TradeFields.Summary(Trade.Fields);
-    public string? Started => Trade.StartedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
-    public string? Ended => Trade.ClosedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
-    public string Pending => $"{Totals.PendingCount:N0} / {Totals.PendingQuantity:N0}";
-    public string Accepted => $"{Totals.AcceptedCount:N0} / {Totals.AcceptedQuantity:N0}";
-    public string Rejected => $"{Totals.RejectedCount:N0} / {Totals.RejectedQuantity:N0}";
-    public bool CanStart => Trade.Status == TradeStatus.Draft && !anotherRunning;
-    public bool CanEnd => Trade.Status == TradeStatus.Running;
-    public bool CanEdit => Trade.Status != TradeStatus.Closed;
-    public bool CanDelete => Trade.Status == TradeStatus.Draft && Totals.Entries == 0;
-    public bool IsRunning => Trade.Status == TradeStatus.Running;
+    public string OpenedAt => CsvExporter.LocalSeconds(Trade.OpenedAtUtc);
+    public string SubmittedAt => Trade.SubmittedAtUtc is { } s ? CsvExporter.LocalSeconds(s) : "open";
+    public string SubmittedBy => Trade.SubmittedBy ?? "";
 }
 
-/// <summary>One custom field on the trade form.</summary>
-public sealed partial class TradeFieldInput : ObservableObject
+public sealed class TradeEntryRow(Submission s)
 {
-    public TradeFieldInput(TradeFieldDefinition definition, string? value)
-    {
-        Definition = definition;
-        _value = value ?? "";
-        Options = definition.Options ?? [];
-    }
-
-    public TradeFieldDefinition Definition { get; }
-    public string Label => Definition.Label;
-    public string Caption => Definition.Required ? Label + " *" : Label;
-    public IReadOnlyList<string> Options { get; }
-    public bool IsDropdown => Definition.Type == TradeFieldType.Dropdown;
-    public bool IsDate => Definition.Type == TradeFieldType.Date;
-    public bool IsTextBox => !IsDropdown && !IsDate;
-    public string Hint => Definition.Type == TradeFieldType.Number ? "number" : "";
-
-    [ObservableProperty] private string _value;
-
-    /// <summary>For the date picker.</summary>
-    public DateTime? DateValue
-    {
-        get => DateTime.TryParseExact(Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
-        set
-        {
-            Value = value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
-            OnPropertyChanged();
-        }
-    }
+    public long Sequence { get; } = s.FcfsSequence;
+    public string Time { get; } = CsvExporter.LocalSeconds(s.SubmittedAtUtc);
+    public string Operator { get; } = s.OperatorNameSnapshot;
+    public string Device { get; } = s.LogicalDeviceIdSnapshot;
+    public int Quantity { get; } = s.Quantity;
 }

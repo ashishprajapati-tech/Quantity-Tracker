@@ -8,6 +8,7 @@
                 <ResourceDictionary Source="Themes/Light.xaml" />
                 <ResourceDictionary Source="Themes/Styles.xaml" />
                 <ResourceDictionary Source="Views/DashboardView.xaml" />
+                <ResourceDictionary Source="Views/StatsView.xaml" />
                 <ResourceDictionary Source="Views/TradesView.xaml" />
                 <ResourceDictionary Source="Views/DevicesView.xaml" />
                 <ResourceDictionary Source="Views/HistoryView.xaml" />
@@ -17,7 +18,6 @@
                 <ResourceDictionary Source="Views/DiagnosticsView.xaml" />
                 <ResourceDictionary Source="Views/SettingsView.xaml" />
                 <ResourceDictionary Source="Views/SimulationView.xaml" />
-                <ResourceDictionary Source="Views/NetworkDashboardView.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

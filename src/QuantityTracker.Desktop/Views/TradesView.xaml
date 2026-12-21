@@ -4,117 +4,113 @@
 
     <DataTemplate DataType="{x:Type vm:TradesViewModel}">
         <DockPanel>
-            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource SecondaryButton}" Margin="0" />
-                    <TextBlock Text="Trades" Style="{StaticResource PageTitle}" />
-                </DockPanel>
-                <TextBlock Text="Create a trade, then press Start when it begins. Numpad entries are recorded only while a trade is running; only one trade runs at a time. Ending a trade never loses pending entries – they can still be accepted."
-                           Style="{StaticResource Muted}" TextWrapping="Wrap" />
-                <Border CornerRadius="6" Padding="12,8" Margin="0,8,0,0">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Background" Value="{DynamicResource WarningSoft}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource SuccessSoft}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <TextBlock Text="{Binding RunningText}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Text}" />
-                </Border>
-            </StackPanel>
-
-            <!-- New / edit trade -->
-            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12">
-                <StackPanel>
-                    <TextBlock Text="{Binding FormTitle}" Style="{StaticResource SectionTitle}" />
-                    <WrapPanel>
-                        <StackPanel Margin="0,0,12,6">
-                            <TextBlock Text="Trade name *" Style="{StaticResource FieldLabel}" />
-                            <TextBox Width="240" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" />
-                        </StackPanel>
-                        <ItemsControl ItemsSource="{Binding Fields}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="0,0,12,6">
-                                        <TextBlock Text="{Binding Caption}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Width="180" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" ToolTip="{Binding Hint}"
-                                                 Visibility="{Binding IsTextBox, Converter={StaticResource BoolToVis}}" />
-                                        <ComboBox Width="180" ItemsSource="{Binding Options}" SelectedItem="{Binding Value}"
-                                                  Visibility="{Binding IsDropdown, Converter={StaticResource BoolToVis}}" />
-                                        <DatePicker Width="180" SelectedDate="{Binding DateValue}"
-                                                    Visibility="{Binding IsDate, Converter={StaticResource BoolToVis}}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </WrapPanel>
-                    <TextBlock Text="The fields come from Settings → Trade fields." Style="{StaticResource Muted}" Margin="0,2,0,8" />
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="{Binding SaveText}" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" />
-                        <Button Content="Cancel editing" Command="{Binding CancelEditCommand}" Style="{StaticResource SecondaryButton}"
-                                Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Muted}" Foreground="{DynamicResource Success}" VerticalAlignment="Center" />
-                    </StackPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Content="Export trades (CSV)" Command="{Binding ExportTradesCommand}" Style="{StaticResource PrimaryButton}" />
+                    <Button Content="Export entries (CSV)" Command="{Binding ExportEntriesCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Content="Open export folder" Command="{Binding OpenExportFolderCommand}" Style="{StaticResource SecondaryButton}" Margin="0" />
                 </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="Trade report" Style="{StaticResource PageTitle}" />
+                    <TextBlock Text="Every time is recorded to the second. A trade opens the moment the previous one is submitted. CSV files open in Excel." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Filters -->
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,4,12,12" Margin="0,0,0,12">
+                <WrapPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="From date" Style="{StaticResource FieldLabel}" />
+                        <DatePicker Width="140" SelectedDate="{Binding FromDate}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="To date" Style="{StaticResource FieldLabel}" />
+                        <DatePicker Width="140" SelectedDate="{Binding ToDate}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="Trade name or #" Style="{StaticResource FieldLabel}" />
+                        <TextBox Width="170" Text="{Binding NameFilter, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="Operator" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Width="170" ItemsSource="{Binding OperatorOptions}" SelectedItem="{Binding SelectedOperator}" DisplayMemberPath="Label" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="Numpad" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Width="130" ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding SelectedDevice}" DisplayMemberPath="Label" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="Submitted by" Style="{StaticResource FieldLabel}" />
+                        <ComboBox Width="140" ItemsSource="{Binding Submitters}" SelectedItem="{Binding SelectedSubmitter}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button Content="Today" Command="{Binding QuickRangeCommand}" CommandParameter="today" Style="{StaticResource SecondaryButton}" Margin="0,0,4,0" />
+                        <Button Content="Yesterday" Command="{Binding QuickRangeCommand}" CommandParameter="yesterday" Style="{StaticResource SecondaryButton}" Margin="0,0,4,0" />
+                        <Button Content="Last 7 days" Command="{Binding QuickRangeCommand}" CommandParameter="week" Style="{StaticResource SecondaryButton}" Margin="0,0,4,0" />
+                        <Button Content="This month" Command="{Binding QuickRangeCommand}" CommandParameter="month" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" />
+                        <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" Style="{StaticResource SecondaryButton}" Margin="0" />
+                    </StackPanel>
+                </WrapPanel>
             </Border>
 
-            <Border Style="{StaticResource Card}" Padding="0">
-                <DataGrid ItemsSource="{Binding Trades}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" BorderThickness="0">
-                    <DataGrid.RowStyle>
-                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource SuccessSoft}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </DataGrid.RowStyle>
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="50" />
-                        <DataGridTextColumn Header="Trade" Binding="{Binding Name}" Width="1.3*" MinWidth="120" />
-                        <DataGridTextColumn Header="Status" Binding="{Binding State}" Width="70" />
-                        <DataGridTextColumn Header="Fields" Binding="{Binding Fields}" Width="1.6*" MinWidth="120" />
-                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" Width="120" />
-                        <DataGridTextColumn Header="Ended" Binding="{Binding Ended}" Width="120" />
-                        <DataGridTextColumn Header="Entries" Binding="{Binding Totals.Entries, StringFormat=N0}" Width="70" />
-                        <DataGridTextColumn Header="Quantity" Binding="{Binding Totals.Quantity, StringFormat=N0}" Width="80" />
-                        <DataGridTextColumn Header="Pending (n / qty)" Binding="{Binding Pending}" Width="110" />
-                        <DataGridTextColumn Header="Accepted (n / qty)" Binding="{Binding Accepted}" Width="115" />
-                        <DataGridTextColumn Header="Rejected (n / qty)" Binding="{Binding Rejected}" Width="115" />
-                        <DataGridTemplateColumn Header="Actions" Width="330">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" Margin="0,3">
-                                        <Button Content="Start" Style="{StaticResource DoneButton}" Margin="0,0,6,0" MinWidth="60"
-                                                Command="{Binding DataContext.StartCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"
-                                                Visibility="{Binding CanStart, Converter={StaticResource BoolToVis}}" />
-                                        <Button Content="End" Style="{StaticResource RejectButton}" Margin="0,0,6,0" MinWidth="60"
-                                                Command="{Binding DataContext.EndCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"
-                                                Visibility="{Binding CanEnd, Converter={StaticResource BoolToVis}}" />
-                                        <Button Content="Edit" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,0"
-                                                Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"
-                                                Visibility="{Binding CanEdit, Converter={StaticResource BoolToVis}}" />
-                                        <Button Content="Delete" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,0"
-                                                Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"
-                                                Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}" />
-                                        <Button Content="Operator report" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0"
-                                                Command="{Binding DataContext.OperatorReportCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </Border>
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusMessage}" Style="{StaticResource Muted}" Margin="0,8,0,0" />
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.5*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="2,0,2,6">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Caption}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                        <TextBlock Text="TRADES" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" />
+                    </DockPanel>
+                    <Border Style="{StaticResource Card}" Padding="0">
+                        <DataGrid ItemsSource="{Binding Trades}" SelectedItem="{Binding SelectedTrade}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" BorderThickness="0" EnableRowVirtualization="True">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Trade" Binding="{Binding Name}" Width="*" MinWidth="130" />
+                                <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="60" />
+                                <DataGridTextColumn Header="Opened at" Binding="{Binding OpenedAt}" Width="150" />
+                                <DataGridTextColumn Header="Submitted at" Binding="{Binding SubmittedAt}" Width="150" />
+                                <DataGridTextColumn Header="Submitted by" Binding="{Binding SubmittedBy}" Width="110" />
+                                <DataGridTextColumn Header="Entries" Binding="{Binding Totals.Entries, StringFormat=N0}" Width="70" />
+                                <DataGridTextColumn Header="Quantity" Binding="{Binding Totals.Quantity, StringFormat=N0}" Width="90" FontWeight="Bold" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </DockPanel>
+
+                <DockPanel Grid.Column="2">
+                    <DockPanel DockPanel.Dock="Top" Margin="2,0,2,6">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding EntriesCaption}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding EntriesTitle}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <Border Style="{StaticResource Card}" Padding="0">
+                        <DataGrid ItemsSource="{Binding Entries}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" EnableRowVirtualization="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Entry time" Binding="{Binding Time}" Width="150" />
+                                <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="*" MinWidth="100" />
+                                <DataGridTextColumn Header="Numpad" Binding="{Binding Device}" Width="80" />
+                                <DataGridTextColumn Header="Qty" Binding="{Binding Quantity, StringFormat=N0}" Width="70" FontWeight="Bold" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </DockPanel>
+            </Grid>
         </DockPanel>
     </DataTemplate>
 </ResourceDictionary>

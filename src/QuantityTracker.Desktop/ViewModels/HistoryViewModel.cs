@@ -8,12 +8,11 @@ using QuantityTracker.Infrastructure.Services;
 
 namespace QuantityTracker.Desktop.ViewModels;
 
-/// <summary>All submissions (Pending and Done) with filters, paging and CSV export.</summary>
+/// <summary>All entries (Pending in the open trade, Accepted once their trade is submitted) with filters, paging and CSV export. Read-only.</summary>
 public sealed partial class HistoryViewModel : PageViewModel
 {
     private const int PageSize = 500;
     private readonly ISubmissionRepository _submissions;
-    private readonly ISubmissionService _service;
     private readonly IOperatorService _operators;
     private readonly IDeviceRepository _devices;
     private readonly ISettingsService _settings;
@@ -23,14 +22,11 @@ public sealed partial class HistoryViewModel : PageViewModel
     private readonly ITradeService _trades;
     private bool _loaded;
 
-    public HistoryViewModel(ISubmissionRepository submissions, ISubmissionService service, IOperatorService operators, IDeviceRepository devices,
+    public HistoryViewModel(ISubmissionRepository submissions, IOperatorService operators, IDeviceRepository devices,
         ISettingsService settings, CsvExporter csv, AppPaths paths, RuntimeContext context, AppEvents events, ITradeService trades)
     {
         _trades = trades;
-        _rejectEnabled = settings.Current.RejectEnabled;
-        settings.Changed += s => Ui.Post(() => RejectEnabled = s.RejectEnabled);
         _submissions = submissions;
-        _service = service;
         _operators = operators;
         _devices = devices;
         _settings = settings;
@@ -56,7 +52,6 @@ public sealed partial class HistoryViewModel : PageViewModel
     public int? PendingOperatorFilter { get; set; }
 
     [ObservableProperty] private bool _canLoadMore;
-    [ObservableProperty] private bool _rejectEnabled;
     [ObservableProperty] private string _caption = "";
 
     public override async Task OnNavigatedToAsync()
@@ -92,7 +87,7 @@ public sealed partial class HistoryViewModel : PageViewModel
 
     private void UpdateCaption() =>
         Caption = $"{Rows.Count:N0} entries shown · quantity {Rows.Sum(r => (long)r.Quantity):N0} (pending {Qty(Core.Models.SubmissionStatus.Pending):N0}, " +
-                  $"accepted {Qty(Core.Models.SubmissionStatus.Done):N0}, rejected {Qty(Core.Models.SubmissionStatus.Rejected):N0})";
+                  $"accepted {Qty(Core.Models.SubmissionStatus.Done):N0})";
 
     [RelayCommand]
     private Task LoadMore() => RunAsync(async () =>
@@ -116,24 +111,4 @@ public sealed partial class HistoryViewModel : PageViewModel
         StatusMessage = $"Exported {all.Count:N0} rows to {path}";
         Ui.SelectFile(path);
     });
-
-    [RelayCommand]
-    private Task Accept(SubmissionRowViewModel? row) => Process(row, Core.Models.SubmissionStatus.Done);
-
-    [RelayCommand]
-    private Task Reject(SubmissionRowViewModel? row) => Process(row, Core.Models.SubmissionStatus.Rejected);
-
-    private async Task Process(SubmissionRowViewModel? row, Core.Models.SubmissionStatus status)
-    {
-        if (row is null || !row.IsPending || row.IsBusy) return;
-        if (status == Core.Models.SubmissionStatus.Rejected && !Ui.Confirm($"Reject entry #{row.Id} ({row.Operator}, quantity {row.Quantity:N0})?")) return;
-        row.IsBusy = true;
-        await RunAsync(async () =>
-        {
-            await _service.ProcessAsync([row.Id], status);
-            row.MarkProcessedLocally(status, _context.UserName);
-            UpdateCaption();
-        });
-        row.IsBusy = false;
-    }
 }
