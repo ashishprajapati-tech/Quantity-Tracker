@@ -70,7 +70,7 @@ public class TradeTests
         // the stored trade keeps the submit time to the second and the user
         var stored = (await h.Trades.GetAsync(open.Id))!;
         Assert.Equal((TradeStatus.Submitted, "alice"), (stored.Status, stored.SubmittedBy));
-        Assert.Equal(r.Submitted.SubmittedAtUtc!.Value.ToString("yyyy-MM-dd HH:mm:ss"), stored.SubmittedAtUtc!.Value.ToString("yyyy-MM-dd HH:mm:ss"));
+        Assert.Equal(r.Submitted.SubmittedAtUtc, stored.SubmittedAtUtc); // stored to the tick (0.1 µs), shown to the microsecond
 
         // the next entry goes to the new trade and stays pending
         h.Source.Type(b.Sim, "7\n"); await h.SettleAsync();
@@ -214,7 +214,7 @@ public class TradeTests
         Assert.Equal(["alice", "bob"], await h.Trades.GetSubmittersAsync());
         await Assert.ThrowsAsync<DomainValidationException>(() => h.Trades.QueryAsync(new TradeQuery { From = today, To = today.AddDays(-1) }));
 
-        // CSV: times to the second
+        // CSV: times to the microsecond
         var dir = Path.Combine(Path.GetTempPath(), "qt-csv-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -222,8 +222,8 @@ public class TradeTests
             var lines = await File.ReadAllLinesAsync(path);
             Assert.Equal("Trade ID,Trade,Status,Opened At,Submitted At,Submitted By,Entries,Quantity", lines[0].TrimStart('\uFEFF'));
             var row1 = lines.Single(l => l.StartsWith(t1.Id + ",T1,"));
-            Assert.Contains(CsvExporter.LocalSeconds(t1.SubmittedAtUtc!.Value) + ",alice,2,15", row1);
-            Assert.Matches(@"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", row1);
+            Assert.Contains(CsvExporter.LocalPrecise(t1.SubmittedAtUtc!.Value) + ",alice,2,15", row1);
+            Assert.Matches(@"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6},alice", row1);
         }
         finally
         {

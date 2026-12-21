@@ -172,7 +172,7 @@ public sealed partial class DashboardViewModel : PageViewModel
     }
 
     private static string SubmittedText(Trade t, TradeTotals totals) =>
-        $"{t.Name} (#{t.Id}) submitted at {t.SubmittedAtUtc?.ToLocalTime():HH:mm:ss} by {t.SubmittedBy} · total {totals.Quantity:N0} ({totals.Entries:N0} entries)";
+        $"{t.Name} (#{t.Id}) submitted at {t.SubmittedAtUtc?.ToLocalTime():HH:mm:ss.ffffff} by {t.SubmittedBy} · total {totals.Quantity:N0} ({totals.Entries:N0} entries)";
 
     private void OnSubmissionCreated(Submission s)
     {

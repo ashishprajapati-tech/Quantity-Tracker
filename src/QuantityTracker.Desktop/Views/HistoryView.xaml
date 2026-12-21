@@ -28,14 +28,14 @@
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" EnableRowVirtualization="True">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Serial No." Binding="{Binding Id}" Width="80" />
-                        <DataGridTextColumn Header="Trade" Binding="{Binding Trade}" Width="*" MinWidth="90" />
+                        <DataGridTextColumn Header="Trade" Binding="{Binding Trade}" Width="*" MinWidth="150" />
                         <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="1.3*" MinWidth="120" />
                         <DataGridTextColumn Header="Room / Location" Binding="{Binding Location}" Width="*" MinWidth="90" />
                         <DataGridTextColumn Header="Device" Binding="{Binding Device}" Width="80" />
                         <DataGridTextColumn Header="Hub / Port" Binding="{Binding HubPort}" Width="*" MinWidth="110" />
                         <DataGridTextColumn Header="Quantity" Binding="{Binding Quantity, StringFormat=N0}" Width="80" FontWeight="Bold" />
                         <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="90" />
-                        <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="72" />
+                        <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="118" />
                         <DataGridTemplateColumn Header="Status" Width="80" SortMemberPath="StatusText">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -45,7 +45,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Accepted at" Binding="{Binding ProcessedAt}" Width="140" />
+                        <DataGridTextColumn Header="Accepted at" Binding="{Binding ProcessedAt}" Width="205" />
                         <DataGridTextColumn Header="By" Binding="{Binding ProcessedBy}" Width="90" />
                     </DataGrid.Columns>
                 </DataGrid>

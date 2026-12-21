@@ -1,6 +1,6 @@
 # Quantity Control Center: multi-USB numpad quantity tracking
 
-A native Windows desktop application (WPF, .NET 10). 12–15 operators share one PC, and each has a dedicated USB numeric keypad. Every keystroke is attributed to the physical numpad that produced it. An operator types a quantity and presses **Enter**, and the application records the quantity against that operator in the open **trade**, with a timestamp and the status **Pending**. A trade is always open. The person running the trade watches the live screen and presses one big **Submit** button to end it: its entries become **Accepted**, the submit time (to the second) and the Windows user are recorded, and the next trade opens automatically.
+A native Windows desktop application (WPF, .NET 10). 12–15 operators share one PC, and each has a dedicated USB numeric keypad. Every keystroke is attributed to the physical numpad that produced it. An operator types a quantity and presses **Enter**, and the application records the quantity against that operator in the open **trade**, with a timestamp and the status **Pending**. A trade is always open. The person running the trade watches the live screen and presses one big **Submit** button to end it: its entries become **Accepted**, the submit time (to the microsecond, 6 decimal places) and the Windows user are recorded, and the next trade opens automatically.
 
 It runs on Windows only: there is no browser, Electron or web view. Input is captured with the Win32 **Raw Input** API, so the app keeps recording while it is in the background, and it identifies each keypad by its physical USB port (or its serial number, when the device has one).
 
@@ -20,7 +20,7 @@ More screenshots are in [docs/screenshots](docs/screenshots). They were captured
   - right: the trade's total and one big **Submit** button.
 - **Submit** needs no confirmation. It is disabled while the trade has no entries. In one database transaction it:
   1. accepts every entry of the trade;
-  2. records the submit time to the second and the Windows user;
+  2. records the submit time to the microsecond and the Windows user;
   3. opens the next trade.
 
   A second click does nothing. An entry that arrives during the submit goes to the next trade.
@@ -31,7 +31,7 @@ More screenshots are in [docs/screenshots](docs/screenshots). They were captured
 
   Both can start again every day. Every trade also has a running number (`#`). A new rule applies from the next trade.
 - **Trade report** page:
-  - every trade with its open and submit times (to the second), who submitted it, entries and quantity;
+  - every trade with its open and submit times (to the microsecond), who submitted it, entries and quantity;
   - filters: date range, trade name or #, operator, numpad, submitted by;
   - select a trade to see its entries;
   - export trades or entries to CSV.

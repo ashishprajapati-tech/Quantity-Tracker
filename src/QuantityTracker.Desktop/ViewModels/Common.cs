@@ -66,10 +66,10 @@ public sealed partial class SubmissionRowViewModel(Submission s) : ObservableObj
     public string? HubPort => Model.HubPortSnapshot;
     public int Quantity => Model.Quantity;
     public string Date => Model.SubmittedAtUtc.ToLocalTime().ToString("yyyy-MM-dd");
-    public string Time => Model.SubmittedAtUtc.ToLocalTime().ToString("HH:mm:ss");
+    public string Time => Model.SubmittedAtUtc.ToLocalTime().ToString("HH:mm:ss.ffffff");
     public string StatusText => SubmissionStatusText.Display(Model.Status);
     public bool IsPending => Model.Status == SubmissionStatus.Pending;
-    public string? ProcessedAt => Model.ProcessedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+    public string? ProcessedAt => Model.ProcessedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff");
     public string? ProcessedBy => Model.ProcessedBy;
     public string Source => Model.Source;
 

@@ -13,7 +13,7 @@
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Text="Trade report" Style="{StaticResource PageTitle}" />
-                    <TextBlock Text="Every time is recorded to the second. A trade opens the moment the previous one is submitted. CSV files open in Excel." Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                    <TextBlock Text="Times are shown to the microsecond (6 decimal places). A trade opens the moment the previous one is submitted. CSV files open in Excel." Style="{StaticResource Muted}" TextWrapping="Wrap" />
                 </StackPanel>
             </DockPanel>
 
@@ -83,8 +83,8 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Trade" Binding="{Binding Name}" Width="*" MinWidth="130" />
                                 <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="60" />
-                                <DataGridTextColumn Header="Opened at" Binding="{Binding OpenedAt}" Width="150" />
-                                <DataGridTextColumn Header="Submitted at" Binding="{Binding SubmittedAt}" Width="150" />
+                                <DataGridTextColumn Header="Opened at" Binding="{Binding OpenedAt}" Width="205" />
+                                <DataGridTextColumn Header="Submitted at" Binding="{Binding SubmittedAt}" Width="205" />
                                 <DataGridTextColumn Header="Submitted by" Binding="{Binding SubmittedBy}" Width="110" />
                                 <DataGridTextColumn Header="Entries" Binding="{Binding Totals.Entries, StringFormat=N0}" Width="70" />
                                 <DataGridTextColumn Header="Quantity" Binding="{Binding Totals.Quantity, StringFormat=N0}" Width="90" FontWeight="Bold" />
@@ -102,7 +102,7 @@
                         <DataGrid ItemsSource="{Binding Entries}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Entry time" Binding="{Binding Time}" Width="150" />
+                                <DataGridTextColumn Header="Entry time" Binding="{Binding Time}" Width="205" />
                                 <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="*" MinWidth="100" />
                                 <DataGridTextColumn Header="Numpad" Binding="{Binding Device}" Width="80" />
                                 <DataGridTextColumn Header="Qty" Binding="{Binding Quantity, StringFormat=N0}" Width="70" FontWeight="Bold" />

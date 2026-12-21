@@ -33,7 +33,7 @@ Sign the executable and installer (`signtool`) if your policy requires it; they 
 - [ ] Every numpad shows **Connected** in Device Monitor.
 - [ ] Two operators type a quantity. The Live trade screen shows both in the queue and in the operator totals.
 - [ ] Press **Submit**. A new trade opens with the next name. The Trade report shows the submitted trade with its submit
-      time (to the second) and your Windows user. History shows the entries as Accepted.
+      time (to the microsecond) and your Windows user. History shows the entries as Accepted.
 - [ ] Settings → **Back up now**, then copy the `Backups` folder off the PC.
 
 ## 3. Upgrading an existing installation

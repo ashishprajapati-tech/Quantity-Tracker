@@ -11,7 +11,7 @@ using QuantityTracker.Infrastructure.Services;
 namespace QuantityTracker.Desktop.ViewModels;
 
 /// <summary>
-/// Trade report: every trade with its open and submit times (to the second), who submitted it and its totals, filtered by
+/// Trade report: every trade with its open and submit times (to the microsecond), who submitted it and its totals, filtered by
 /// date, name, operator, numpad and submitter. Selecting a trade lists its entries. Both lists export to CSV.
 /// </summary>
 public sealed partial class TradesViewModel : PageViewModel
@@ -256,15 +256,15 @@ public sealed class TradeRowViewModel(TradeSummary summary)
     public string Name => Trade.Name;
     public bool IsOpen => Trade.Status == TradeStatus.Open;
     public string State => TradeOption.State(Trade.Status);
-    public string OpenedAt => CsvExporter.LocalSeconds(Trade.OpenedAtUtc);
-    public string SubmittedAt => Trade.SubmittedAtUtc is { } s ? CsvExporter.LocalSeconds(s) : "open";
+    public string OpenedAt => CsvExporter.LocalPrecise(Trade.OpenedAtUtc);
+    public string SubmittedAt => Trade.SubmittedAtUtc is { } s ? CsvExporter.LocalPrecise(s) : "open";
     public string SubmittedBy => Trade.SubmittedBy ?? "";
 }
 
 public sealed class TradeEntryRow(Submission s)
 {
     public long Sequence { get; } = s.FcfsSequence;
-    public string Time { get; } = CsvExporter.LocalSeconds(s.SubmittedAtUtc);
+    public string Time { get; } = CsvExporter.LocalPrecise(s.SubmittedAtUtc);
     public string Operator { get; } = s.OperatorNameSnapshot;
     public string Device { get; } = s.LogicalDeviceIdSnapshot;
     public int Quantity { get; } = s.Quantity;
