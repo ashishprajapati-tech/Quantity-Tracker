@@ -61,6 +61,14 @@ public static class AdminApi
             var (_, item) = await svc.MarkDoneAsync(id, Admin(ctx).UserName, CancellationToken.None);
             return item is null ? NotFound() : Results.Ok(item);
         });
+        sup.MapPost("/submissions/process", async (ProcessSubmissionsRequest body, HttpContext ctx, TradeApiService svc) =>
+            Results.Ok(await svc.ProcessAsync(body, Admin(ctx).UserName, CancellationToken.None)));
+        // Trades: everyone sees them (dashboard filter and totals); only Administrators create, start and end them.
+        sup.MapGet("/trades", async (TradeApiService svc, CancellationToken ct) => Results.Ok(await svc.ListAsync(ct)));
+        sup.MapGet("/trades/totals", async (int? tradeId, TradeApiService svc, CancellationToken ct) => Results.Ok(await svc.TotalsAsync(tradeId, ct)));
+        sup.MapGet("/trades/operators", async (int? tradeId, TradeApiService svc, CancellationToken ct) => Results.Ok(await svc.OperatorBreakdownAsync(tradeId, ct)));
+        sup.MapGet("/trade-fields", (TradeApiService svc) => Results.Ok(svc.Fields()));
+        sup.MapGet("/ui-settings", (ISettingsService settings) => Results.Ok(new { rejectEnabled = settings.Current.RejectEnabled }));
         sup.MapGet("/operators/lookup", async (AdminService svc, CancellationToken ct) =>
             Results.Ok((await svc.OperatorsAsync(ct)).Select(o => new { o.Id, o.OperatorNumber, o.Name, o.RoomId })));
         sup.MapGet("/rooms", async (AdminService svc, CancellationToken ct) => Results.Ok(await svc.RoomsAsync(ct)));
@@ -70,6 +78,17 @@ public static class AdminApi
 
         adm.MapPost("/rooms", async (SaveRoomRequest body, HttpContext ctx, AdminService svc) => Results.Ok(await svc.SaveRoomAsync(null, body, Admin(ctx).UserName)));
         adm.MapPut("/rooms/{id:int}", async (int id, SaveRoomRequest body, HttpContext ctx, AdminService svc) => Results.Ok(await svc.SaveRoomAsync(id, body, Admin(ctx).UserName)));
+
+        adm.MapPost("/trades", async (SaveTradeRequest body, HttpContext ctx, TradeApiService svc) => Results.Ok(await svc.CreateAsync(body, Admin(ctx).UserName)));
+        adm.MapPut("/trades/{id:int}", async (int id, SaveTradeRequest body, HttpContext ctx, TradeApiService svc) => Results.Ok(await svc.UpdateAsync(id, body, Admin(ctx).UserName)));
+        adm.MapDelete("/trades/{id:int}", async (int id, HttpContext ctx, TradeApiService svc) =>
+        {
+            await svc.DeleteAsync(id, Admin(ctx).UserName);
+            return Results.NoContent();
+        });
+        adm.MapPost("/trades/{id:int}/start", async (int id, HttpContext ctx, TradeApiService svc) => Results.Ok(await svc.StartAsync(id, Admin(ctx).UserName)));
+        adm.MapPost("/trades/{id:int}/end", async (int id, HttpContext ctx, TradeApiService svc) => Results.Ok(await svc.CloseAsync(id, Admin(ctx).UserName)));
+        adm.MapPut("/trade-fields", async (List<TradeFieldDto> body, HttpContext ctx, TradeApiService svc) => Results.Ok(await svc.SaveFieldsAsync(body, Admin(ctx).UserName)));
 
         adm.MapGet("/operators", async (AdminService svc, CancellationToken ct) => Results.Ok(await svc.OperatorsAsync(ct)));
         adm.MapPost("/operators", async (SaveOperatorRequest body, HttpContext ctx, AdminService svc) => Results.Ok(await svc.CreateOperatorAsync(body, Admin(ctx).UserName)));
@@ -134,11 +153,13 @@ public static class AdminApi
 
     private static IResult NotFound() => Results.Json(new ApiError(ErrorCodes.NotFound, "Not found."), statusCode: 404);
 
-    public sealed record HistoryQuery(DateOnly? From, DateOnly? To, int? OperatorId, int? RoomId, string? Status, string? Search, long? Before, int? Take)
+    /// <param name="NoTrade">true = only entries recorded before trades existed.</param>
+    public sealed record HistoryQuery(DateOnly? From, DateOnly? To, int? OperatorId, int? RoomId, string? Status, string? Search, long? Before, int? Take, int? TradeId, bool? NoTrade)
     {
         public HistoryFilter ToFilter() => new()
         {
             From = From, To = To, OperatorId = OperatorId, RoomId = RoomId, Status = Status, Search = Search, BeforeSequence = Before, Take = Take ?? 200,
+            TradeId = TradeId, WithoutTrade = NoTrade ?? false,
         };
     }
 }

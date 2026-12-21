@@ -25,6 +25,46 @@
                         </Border>
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                             <StackPanel>
+                                <TextBlock Text="Accepting entries" Style="{StaticResource SectionTitle}" />
+                                <CheckBox IsChecked="{Binding RejectEnabled}">
+                                    <TextBlock TextWrapping="Wrap" Text="Enable the Reject button (otherwise entries can only be accepted)" />
+                                </CheckBox>
+                                <TextBlock Text="Accept and Reject are final and record the date, time and Windows user." Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Trade fields" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="The fields shown on the New Trade form. Changing them does not alter trades already created." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <ItemsControl ItemsSource="{Binding TradeFieldRows}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="100" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="60" ToolTip="Field name" Margin="0,0,6,0" />
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding DataContext.FieldTypes, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                          SelectedItem="{Binding Type}" Margin="0,0,6,0" />
+                                                <CheckBox Grid.Column="2" Content="Required" IsChecked="{Binding Required}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBox Grid.Column="3" Text="{Binding Options, UpdateSourceTrigger=PropertyChanged}" ToolTip="Dropdown options, comma-separated"
+                                                         IsEnabled="{Binding IsDropdown}" Margin="0,0,6,0" />
+                                                <Button Grid.Column="4" Content="Remove" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0"
+                                                        Command="{Binding DataContext.RemoveTradeFieldCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Name · type · required · options (Dropdown only, comma-separated)" Style="{StaticResource Muted}" Margin="0,0,0,6" />
+                                <Button Content="Add field" Command="{Binding AddTradeFieldCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
                                 <TextBlock Text="Device mapping" Style="{StaticResource SectionTitle}" />
                                 <CheckBox IsChecked="{Binding AutoAcceptSamePortReplacement}">
                                     <TextBlock TextWrapping="Wrap" Text="Automatically restore the mapping when a different unit of the same model is plugged into a registered port (port-bound numpads only)" />
@@ -52,7 +92,7 @@
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                             <StackPanel>
                                 <TextBlock Text="Data retention" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="Purge processed (Done) entries older than N days (0 = keep forever). Pending entries are never purged." Style="{StaticResource Muted}" />
+                                <TextBlock Text="Purge accepted and rejected entries older than N days (0 = keep forever). Pending entries are never purged." Style="{StaticResource Muted}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                     <TextBox Text="{Binding RetentionDays, UpdateSourceTrigger=PropertyChanged}" Width="90" Margin="0,0,10,0" />
                                     <Button Content="Apply now" Command="{Binding ApplyRetentionCommand}" Style="{StaticResource SecondaryButton}" />

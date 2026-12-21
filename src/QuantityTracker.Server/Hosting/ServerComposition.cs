@@ -72,6 +72,8 @@ public static class ServerComposition
         s.AddSingleton<OperatorSessionService>();
         s.AddSingleton<AdminAuthService>();
         s.AddSingleton<AdminService>();
+        s.AddSingleton<ITradeService, TradeService>();
+        s.AddSingleton<TradeApiService>();
         s.AddSingleton<QueueReadService>();
         s.AddSingleton<SubmissionCoordinator>();
         s.AddHostedService(sp => sp.GetRequiredService<SubmissionCoordinator>());

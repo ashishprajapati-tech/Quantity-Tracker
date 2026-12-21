@@ -114,8 +114,10 @@ public sealed class ServerHost : WebApplicationFactory<Program>
 
     // ------------------------------------------------------------------ seeding through the real admin services
 
-    public async Task<IReadOnlyList<SeededOperator>> SeedAsync(int operators, int rooms = 2)
+    /// <summary>Seeds rooms and operators with PINs; by default also creates and starts a trade, since entries are refused without one.</summary>
+    public async Task<IReadOnlyList<SeededOperator>> SeedAsync(int operators, int rooms = 2, bool startTrade = true)
     {
+        if (startTrade) await StartTradeAsync();
         var admin = Get<AdminService>();
         var roomDtos = new List<RoomDto>();
         for (var r = 1; r <= rooms; r++) roomDtos.Add(await admin.SaveRoomAsync(null, new SaveRoomRequest($"R{r}", $"Room {r}", true), "seed"));
@@ -128,6 +130,15 @@ public sealed class ServerHost : WebApplicationFactory<Program>
             result.Add(new SeededOperator(op.Id, op.OperatorNumber, pin.Pin, room.Code, room.Id, op.Name));
         }
         return result;
+    }
+
+    /// <summary>Creates and starts a trade unless one is already running; returns the running trade.</summary>
+    public async Task<Trade> StartTradeAsync(string name = "Test trade")
+    {
+        var trades = Get<ITradeService>();
+        if (await trades.GetRunningAsync() is { } running) return running;
+        var t = await trades.CreateAsync(new TradeInput(name, new Dictionary<string, string?>()), "seed");
+        return await trades.StartAsync(t.Id, "seed");
     }
 
     public async Task<AdminClient> AdminAsync(string role = AdminRoles.Administrator)

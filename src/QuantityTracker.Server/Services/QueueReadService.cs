@@ -18,6 +18,9 @@ public sealed record HistoryFilter
     /// <summary>Keyset cursor: return sequences strictly below this (newest first).</summary>
     public long? BeforeSequence { get; init; }
     public int Take { get; init; } = 200;
+    public int? TradeId { get; init; }
+    /// <summary>Only entries recorded before trades existed. Ignored when <see cref="TradeId"/> is set.</summary>
+    public bool WithoutTrade { get; init; }
 }
 
 /// <summary>Read side. Runs on its own connections (WAL readers never block the writer).</summary>
@@ -75,15 +78,17 @@ public sealed class QueueReadService(IDbContextFactory<AppDbContext> factory, IC
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var rows = await Apply(db.Submissions.AsNoTracking(), f).OrderBy(s => s.FcfsSequence).ToListAsync(ct);
-        string[] cols = ["FCFS Sequence", "Operator ID", "Operator Name", "Room", "Quantity", "Submission Date", "Submission Time", "Status", "Processed At", "Processed By", "Source", "Request ID"];
+        var trades = await db.Trades.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        string[] cols = ["FCFS Sequence", "Operator ID", "Operator Name", "Room", "Quantity", "Submission Date", "Submission Time", "Status", "Accepted / Rejected At", "Accepted / Rejected By", "Source", "Request ID", "Trade ID", "Trade"];
         return CsvExporter.Render(cols, rows.Select(s =>
         {
             var local = (s.SourceType == SubmissionSourceType.Web ? s.CreatedAtUtc : s.SubmittedAtUtc).ToLocalTime();
             return new object?[]
             {
                 s.FcfsSequence, s.OperatorCodeSnapshot, s.OperatorNameSnapshot, s.LocationSnapshot, s.Quantity,
-                local.ToString("yyyy-MM-dd"), local.ToString("HH:mm:ss"), s.Status == SubmissionStatus.Done ? "Done" : "Pending",
+                local.ToString("yyyy-MM-dd"), local.ToString("HH:mm:ss"), SubmissionStatusText.Display(s.Status),
                 s.ProcessedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), s.ProcessedBy, s.SourceType.ToString(), s.SubmissionGuid,
+                s.TradeId, s.TradeId is int t ? trades.GetValueOrDefault(t) : null,
             };
         }));
     }
@@ -102,8 +107,9 @@ public sealed class QueueReadService(IDbContextFactory<AppDbContext> factory, IC
         }
         if (f.OperatorId is { } op) q = q.Where(s => s.OperatorId == op);
         if (f.RoomId is { } room) q = q.Where(s => s.RoomId == room);
-        if (string.Equals(f.Status, "Pending", StringComparison.OrdinalIgnoreCase)) q = q.Where(s => s.Status == SubmissionStatus.Pending);
-        else if (string.Equals(f.Status, "Done", StringComparison.OrdinalIgnoreCase)) q = q.Where(s => s.Status == SubmissionStatus.Done);
+        if (SubmissionStatusText.Parse(f.Status) is { } status) q = q.Where(s => s.Status == status);
+        if (f.TradeId is { } trade) q = q.Where(s => s.TradeId == trade);
+        else if (f.WithoutTrade) q = q.Where(s => s.TradeId == null);
         if (!string.IsNullOrWhiteSpace(f.Search))
         {
             var term = f.Search.Trim();

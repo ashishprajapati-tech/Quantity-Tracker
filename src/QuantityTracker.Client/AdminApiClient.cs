@@ -13,7 +13,8 @@ public sealed class ServerApiException(HttpStatusCode? status, ApiError error) :
     public bool Unauthorized => Status == HttpStatusCode.Unauthorized;
 }
 
-public sealed record HistoryQuery(DateOnly? From = null, DateOnly? To = null, int? OperatorId = null, int? RoomId = null, string? Status = null, string? Search = null, long? Before = null, int Take = 200)
+public sealed record HistoryQuery(DateOnly? From = null, DateOnly? To = null, int? OperatorId = null, int? RoomId = null, string? Status = null, string? Search = null, long? Before = null, int Take = 200,
+    int? TradeId = null, bool NoTrade = false)
 {
     public string ToQueryString()
     {
@@ -27,6 +28,8 @@ public sealed record HistoryQuery(DateOnly? From = null, DateOnly? To = null, in
         Add("search", Search);
         Add("before", Before);
         Add("take", Take);
+        Add("tradeId", TradeId);
+        if (NoTrade) Add("noTrade", "true");
         return string.Join("&", p);
     }
 }
@@ -112,6 +115,24 @@ public sealed class AdminApiClient : IDisposable
         using var res = await SendRawAsync(msg, ct);
         return await res.Content.ReadAsByteArrayAsync(ct);
     }
+    public Task<ProcessResultDto> ProcessAsync(ProcessSubmissionsRequest request, CancellationToken ct = default) => PostAsync<ProcessResultDto>("api/admin/submissions/process", request, ct);
+
+    // ------------------------------------------------------------------ trades
+    public Task<List<TradeDto>> TradesAsync(CancellationToken ct = default) => GetAsync<List<TradeDto>>("api/admin/trades", ct);
+    public Task<TradeTotalsDto> TradeTotalsAsync(int? tradeId, CancellationToken ct = default) =>
+        GetAsync<TradeTotalsDto>(tradeId is int id ? $"api/admin/trades/totals?tradeId={id}" : "api/admin/trades/totals", ct);
+    public Task<List<TradeOperatorRowDto>> TradeOperatorsAsync(int? tradeId, CancellationToken ct = default) =>
+        GetAsync<List<TradeOperatorRowDto>>(tradeId is int id ? $"api/admin/trades/operators?tradeId={id}" : "api/admin/trades/operators", ct);
+    public Task<List<TradeFieldDto>> TradeFieldsAsync(CancellationToken ct = default) => GetAsync<List<TradeFieldDto>>("api/admin/trade-fields", ct);
+    public Task<List<TradeFieldDto>> SaveTradeFieldsAsync(IReadOnlyList<TradeFieldDto> fields, CancellationToken ct = default) =>
+        SendAsync<List<TradeFieldDto>>(new HttpRequestMessage(HttpMethod.Put, "api/admin/trade-fields") { Content = JsonContent.Create(fields) }, ct);
+    public Task<TradeDto> CreateTradeAsync(SaveTradeRequest request, CancellationToken ct = default) => PostAsync<TradeDto>("api/admin/trades", request, ct);
+    public Task<TradeDto> StartTradeAsync(int id, CancellationToken ct = default) => PostAsync<TradeDto>($"api/admin/trades/{id}/start", new { }, ct);
+    public Task<TradeDto> EndTradeAsync(int id, CancellationToken ct = default) => PostAsync<TradeDto>($"api/admin/trades/{id}/end", new { }, ct);
+    /// <summary>Whether the Reject buttons are enabled on this server.</summary>
+    public async Task<bool> RejectEnabledAsync(CancellationToken ct = default) =>
+        (await GetAsync<JsonElement>("api/admin/ui-settings", ct)).TryGetProperty("rejectEnabled", out var v) && v.ValueKind == JsonValueKind.True;
+
     public Task<List<OperatorLookup>> OperatorLookupAsync(CancellationToken ct = default) => GetAsync<List<OperatorLookup>>("api/admin/operators/lookup", ct);
     public Task<List<RoomDto>> RoomsAsync(CancellationToken ct = default) => GetAsync<List<RoomDto>>("api/admin/rooms", ct);
 

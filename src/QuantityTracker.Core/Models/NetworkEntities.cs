@@ -161,5 +161,8 @@ public static class SubmissionAuditTypes
     public const string Accepted = "Accepted";
     public const string DuplicateRetry = "DuplicateRetry";
     public const string RejectedAtCommit = "RejectedAtCommit";
+    /// <summary>Accepted by an administrator (the stored status is Done).</summary>
     public const string Processed = "Processed";
+    /// <summary>Rejected by an administrator.</summary>
+    public const string RejectedByAdmin = "RejectedByAdmin";
 }

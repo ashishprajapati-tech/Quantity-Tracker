@@ -4,6 +4,8 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Net.Http.Json;
+using QuantityTracker.Contracts;
 
 namespace QuantityTracker.Server.Tests;
 
@@ -91,6 +93,40 @@ public sealed class RealServerProcess(string dataDir) : IAsyncDisposable
             RemoteCertificateValidationCallback = (_, cert, _, _) => cert is not null && cert.GetCertHashString() == _cert.GetCertHashString(),
         },
     }) { BaseAddress = BaseUri, Timeout = TimeSpan.FromSeconds(30) };
+
+    /// <summary>
+    /// Signs in as the simulation administrator and creates and starts a trade, as an admin would before operators
+    /// can send entries (simulation mode deliberately seeds no trade).
+    /// </summary>
+    // Mirrors SimulationSeeder.AdminUser / AdminPassword (this file is also compiled into the browser tests, which do not reference the server assembly).
+    public const string SimulationAdminUser = "admin", SimulationAdminPassword = "simulation-admin";
+
+    public async Task<TradeDto> StartTradeAsync(string name = "Test trade")
+    {
+        using var http = Client();
+        using var login = new HttpRequestMessage(HttpMethod.Post, "/api/admin/auth/login")
+        {
+            Content = JsonContent.Create(new AdminLoginRequest(SimulationAdminUser, SimulationAdminPassword, "Web")),
+        };
+        login.Headers.Add(HeaderNames.Client, "test");
+        using var res = await http.SendAsync(login);
+        res.EnsureSuccessStatusCode();
+        var session = (await res.Content.ReadFromJsonAsync<AdminSessionDto>())!;
+        var cookie = res.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]).Single(c => c.StartsWith("__Host-qt_admin="));
+
+        async Task<TradeDto> Post(string url, object body)
+        {
+            using var msg = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+            msg.Headers.Add("Cookie", cookie);
+            msg.Headers.Add(HeaderNames.Csrf, session.CsrfToken);
+            using var r = await http.SendAsync(msg);
+            if (!r.IsSuccessStatusCode) throw new InvalidOperationException($"POST {url}: {(int)r.StatusCode} {await r.Content.ReadAsStringAsync()}");
+            return (await r.Content.ReadFromJsonAsync<TradeDto>())!;
+        }
+
+        var trade = await Post("/api/admin/trades", new SaveTradeRequest(name, null));
+        return await Post($"/api/admin/trades/{trade.Id}/start", new { });
+    }
 
     public void Kill()
     {

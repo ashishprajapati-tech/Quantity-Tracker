@@ -27,6 +27,9 @@ public static class ErrorCodes
     public const string ValidationFailed = "validation_failed";
     public const string NotFound = "not_found";
     public const string Forbidden = "forbidden";
+    /// <summary>No trade is running: the entry was not recorded and must not be retried.</summary>
+    public const string NoTradeRunning = "no_trade_running";
+    public const string NoTradeRunningMessage = "No trade is running. The entry was NOT recorded. Wait until the administrator starts the trade.";
 
     /// <summary>Shown verbatim to the second device (requirement text).</summary>
     public const string AlreadyLoggedInMessage = "Operator already logged in on another device. Contact the administrator to release the session.";
@@ -36,7 +39,10 @@ public static class HubEvents
 {
     public const string HubPath = "/hubs/queue";
     public const string SubmissionCommitted = "submissionCommitted";
-    public const string SubmissionProcessed = "submissionProcessed";
+    /// <summary>Entries accepted or rejected (one batch per administrator action). Payload: <see cref="SubmissionsProcessedDto"/>.</summary>
+    public const string SubmissionsProcessed = "submissionsProcessed";
+    /// <summary>A trade was created, changed, started, ended or deleted. Payload: <see cref="TradeDto"/>.</summary>
+    public const string TradeChanged = "tradeChanged";
     public const string PresenceChanged = "presenceChanged";
 }
 
@@ -65,7 +71,11 @@ public sealed record OperatorSessionDto(
     string CsrfToken,
     ClientPolicyDto Policy,
     bool IsSimulation,
-    DateTime ServerTimeUtc);
+    DateTime ServerTimeUtc,
+    OperatorTradeDto? Trade = null);
+
+/// <summary>What an operator needs to know about the trade: entries are accepted only while one is running.</summary>
+public sealed record OperatorTradeDto(bool Running, string? Name);
 
 /// <summary>Body of POST /api/submissions. Quantity is sent as a string so that the server sees exactly what was typed.</summary>
 public sealed record SubmitQuantityRequest(Guid RequestId, string? Quantity);
@@ -75,7 +85,7 @@ public sealed record SubmissionReceiptDto(Guid RequestId, long Sequence, int Qua
 
 public sealed record OperatorSummaryDto(int TodayCount, long TodayQuantity, IReadOnlyList<SubmissionReceiptDto> Recent, DateTime ServerTimeUtc);
 
-public sealed record HeartbeatDto(DateTime ServerTimeUtc, DateTime ExpiresAtUtc);
+public sealed record HeartbeatDto(DateTime ServerTimeUtc, DateTime ExpiresAtUtc, OperatorTradeDto? Trade = null);
 
 // ------------------------------------------------------------------ administrator side
 
@@ -97,12 +107,59 @@ public sealed record QueueItemDto(
     string Status,
     DateTime? ProcessedAtUtc,
     string? ProcessedBy,
-    string SourceType);
+    string SourceType,
+    int? TradeId = null);
 
 /// <summary>Authoritative state: every item listed plus the highest sequence number committed so far.</summary>
 public sealed record QueueSnapshotDto(long LastSequence, IReadOnlyList<QueueItemDto> Items, DateTime ServerTimeUtc);
 
-public sealed record SubmissionProcessedDto(long Id, long Sequence, DateTime ProcessedAtUtc, string ProcessedBy);
+/// <param name="Status">"Accepted" or "Rejected".</param>
+public sealed record SubmissionsProcessedDto(IReadOnlyList<long> Ids, IReadOnlyList<long> Sequences, string Status, DateTime ProcessedAtUtc, string ProcessedBy);
+
+/// <summary>
+/// Body of POST /api/admin/submissions/process. Either <see cref="Ids"/> (individual or selected entries) or
+/// <see cref="All"/> = every Pending entry of <see cref="TradeId"/> (null = entries without trade) with a sequence up to
+/// <see cref="UpToSequence"/> — the last sequence the administrator's view had, so nothing that arrived later is included.
+/// </summary>
+/// <param name="Action">"accept" or "reject".</param>
+public sealed record ProcessSubmissionsRequest(string? Action, IReadOnlyList<long>? Ids, bool All = false, int? TradeId = null, long? UpToSequence = null);
+
+public sealed record ProcessResultDto(int Changed, string Status);
+
+// ------------------------------------------------------------------ trades
+
+public sealed record TradeFieldDto(string Label, string Type, bool Required, IReadOnlyList<string>? Options);
+public sealed record TradeFieldValueDto(string Label, string Type, string? Value);
+
+public sealed record TradeTotalsDto(
+    int Entries, long Quantity,
+    int PendingCount, long PendingQuantity,
+    int AcceptedCount, long AcceptedQuantity,
+    int RejectedCount, long RejectedQuantity);
+
+/// <param name="Status">"Draft", "Running" or "Closed".</param>
+public sealed record TradeDto(
+    int Id,
+    string Name,
+    string Status,
+    IReadOnlyList<TradeFieldValueDto> Fields,
+    DateTime CreatedAtUtc,
+    string CreatedBy,
+    DateTime? StartedAtUtc,
+    string? StartedBy,
+    DateTime? ClosedAtUtc,
+    string? ClosedBy,
+    TradeTotalsDto? Totals);
+
+/// <param name="Values">Custom field values keyed by field label.</param>
+public sealed record SaveTradeRequest(string? Name, IReadOnlyDictionary<string, string?>? Values);
+
+public sealed record TradeOperatorRowDto(
+    int? OperatorId, string OperatorNumber, string OperatorName,
+    int Entries, long Quantity,
+    int PendingCount, long PendingQuantity,
+    int AcceptedCount, long AcceptedQuantity,
+    int RejectedCount, long RejectedQuantity);
 
 public sealed record PresenceChangedDto(int ActiveOperators, int OperatorId, string Change);
 
@@ -185,7 +242,8 @@ public sealed record ServerSettingsDto(
     int PinLength,
     bool AllowOfflineBuffering,
     int MaxOfflineBuffer,
-    int AdminSessionHours);
+    int AdminSessionHours,
+    bool RejectEnabled = false);
 
 public sealed record HealthDto(string Status, bool Database, long LastSequence, int QueueDepth, bool AcceptingSubmissions, string Version, bool IsSimulation, DateTime ServerTimeUtc);
 

@@ -35,6 +35,8 @@ public sealed class LiveQueueClient : IAsyncDisposable
     public event Action<IReadOnlyList<QueueItemDto>>? Changed;
     public event Action<LiveConnectionState>? StateChanged;
     public event Action<int>? PresenceChanged;
+    /// <summary>A trade was created, changed, started, ended or deleted (Status "Deleted").</summary>
+    public event Action<TradeDto>? TradeChanged;
     public event Action<Exception>? Error;
 
     public LiveQueueClient(AdminApiClient api, bool longPollingOnly = false)
@@ -68,7 +70,8 @@ public sealed class LiveQueueClient : IAsyncDisposable
         _hub.KeepAliveInterval = TimeSpan.FromSeconds(10);
 
         _hub.On<QueueItemDto>(HubEvents.SubmissionCommitted, item => Enqueue(() => OnCommitted(item)));
-        _hub.On<SubmissionProcessedDto>(HubEvents.SubmissionProcessed, p => Enqueue(() => OnProcessed(p.Sequence)));
+        _hub.On<SubmissionsProcessedDto>(HubEvents.SubmissionsProcessed, p => Enqueue(() => { foreach (var seq in p.Sequences) OnProcessed(seq); }));
+        _hub.On<TradeDto>(HubEvents.TradeChanged, t => TradeChanged?.Invoke(t));
         _hub.On<PresenceChangedDto>(HubEvents.PresenceChanged, p =>
         {
             ActiveOperators = p.ActiveOperators;
@@ -108,13 +111,41 @@ public sealed class LiveQueueClient : IAsyncDisposable
         SetState(LiveConnectionState.Disconnected);
     }
 
-    /// <summary>Marks an item Done on the server and removes it from the view immediately (the broadcast is idempotent).</summary>
+    /// <summary>Accepts an item on the server and removes it from the view immediately (the broadcast is idempotent).</summary>
     public async Task<QueueItemDto> MarkDoneAsync(QueueItemDto item, CancellationToken ct = default)
     {
         var done = await _api.MarkDoneAsync(item.Id, ct);
         lock (_gate) _queue.ApplyProcessed(item.Sequence);
         Publish();
         return done;
+    }
+
+    /// <summary>Accepts (<paramref name="accept"/>) or rejects the given items (individual or selected).</summary>
+    public async Task<ProcessResultDto> ProcessAsync(IReadOnlyList<QueueItemDto> items, bool accept, CancellationToken ct = default)
+    {
+        var result = await _api.ProcessAsync(new ProcessSubmissionsRequest(accept ? "accept" : "reject", items.Select(i => i.Id).ToList()), ct);
+        lock (_gate) foreach (var i in items) _queue.ApplyProcessed(i.Sequence);
+        Publish();
+        return result;
+    }
+
+    /// <summary>
+    /// Accepts or rejects every pending item of one trade (null = entries without trade) that this view holds now: the
+    /// server is told the current contiguous high-water mark, so an entry committed after this call starts is never included.
+    /// </summary>
+    public async Task<ProcessResultDto> ProcessAllAsync(int? tradeId, bool accept, CancellationToken ct = default)
+    {
+        long upTo;
+        List<QueueItemDto> items;
+        lock (_gate)
+        {
+            upTo = _queue.LastSequence;
+            items = _queue.Pending.Where(i => i.TradeId == tradeId && i.Sequence <= upTo).ToList();
+        }
+        var result = await _api.ProcessAsync(new ProcessSubmissionsRequest(accept ? "accept" : "reject", null, All: true, TradeId: tradeId, UpToSequence: upTo), ct);
+        lock (_gate) foreach (var i in items) _queue.ApplyProcessed(i.Sequence);
+        Publish();
+        return result;
     }
 
     public IReadOnlyList<QueueItemDto> Pending { get { lock (_gate) return _queue.Pending.ToList(); } }

@@ -23,6 +23,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
     public DbSet<SubmissionAuditEvent> SubmissionAuditEvents => Set<SubmissionAuditEvent>();
     public DbSet<SequenceCounter> SequenceCounters => Set<SequenceCounter>();
+    public DbSet<Trade> Trades => Set<Trade>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -92,6 +93,23 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasIndex(x => x.DeviceId);
             e.HasOne<Operator>().WithMany().HasForeignKey(x => x.OperatorId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Device>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TradeId, x.Status, x.FcfsSequence });
+            e.HasOne<Trade>().WithMany().HasForeignKey(x => x.TradeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Trade>(e =>
+        {
+            e.ToTable("Trades");
+            e.Ignore(x => x.Fields);
+            e.Ignore(x => x.Label);
+            e.Property(x => x.Name).HasMaxLength(TradeFields.MaxNameLength).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.FieldsJson).HasMaxLength(20_000).IsRequired();
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
+            e.Property(x => x.StartedBy).HasMaxLength(100);
+            e.Property(x => x.ClosedBy).HasMaxLength(100);
+            // One trade at a time, enforced by the database: at most one Running row.
+            e.HasIndex(x => x.Status, "UX_Trades_OneRunning").IsUnique().HasFilter("\"Status\" = 'Running'");
         });
 
         b.Entity<DeviceEvent>(e =>

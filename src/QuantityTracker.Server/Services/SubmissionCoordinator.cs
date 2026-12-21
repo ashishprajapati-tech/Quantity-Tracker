@@ -186,6 +186,9 @@ public sealed class SubmissionCoordinator : IHostedService
             var operators = await db.Operators.AsNoTracking().Where(o => operatorIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, c);
             var roomIds = sessions.Values.Select(s => s.RoomId).Distinct().ToList();
             var rooms = await db.Rooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, c);
+            // Entries are recorded only while a trade is running; read inside the write transaction (an End a moment
+            // earlier is always seen).
+            var tradeId = await db.Trades.Where(t => t.Status == TradeStatus.Running).Select(t => (int?)t.Id).FirstOrDefaultAsync(c);
 
             var results = new SubmissionResult?[batch.Count];
             var inserts = new List<(int Index, Submission Row)>();
@@ -219,6 +222,12 @@ public sealed class SubmissionCoordinator : IHostedService
                     continue;
                 }
 
+                if (tradeId is null)
+                {
+                    results[i] = Refuse(db, cmd, now, 409, ErrorCodes.NoTradeRunning, ErrorCodes.NoTradeRunningMessage);
+                    continue;
+                }
+
                 session.LastSeenAtUtc = now;
                 var row = new Submission
                 {
@@ -237,6 +246,7 @@ public sealed class SubmissionCoordinator : IHostedService
                     Status = SubmissionStatus.Pending,
                     Source = "Web",
                     SourceType = SubmissionSourceType.Web,
+                    TradeId = tradeId,
                 };
                 inserts.Add((i, row));
                 firstInBatch[cmd.RequestId] = i;
@@ -301,11 +311,12 @@ public sealed class SubmissionCoordinator : IHostedService
     }
 
     internal static SubmissionReceiptDto Receipt(Submission s, bool duplicate) =>
-        new(s.SubmissionGuid, s.FcfsSequence, s.Quantity, s.CreatedAtUtc, duplicate, s.Status.ToString());
+        new(s.SubmissionGuid, s.FcfsSequence, s.Quantity, s.CreatedAtUtc, duplicate, SubmissionStatusText.Display(s.Status));
 
     internal static QueueItemDto ToItem(Submission s) =>
         new(s.Id, s.FcfsSequence, s.SubmissionGuid, s.OperatorId, s.OperatorCodeSnapshot ?? "", s.OperatorNameSnapshot, s.RoomId, s.LocationSnapshot ?? "",
-            s.Quantity, s.SourceType == SubmissionSourceType.Web ? s.CreatedAtUtc : s.SubmittedAtUtc, s.Status.ToString(), s.ProcessedAtUtc, s.ProcessedBy, s.SourceType.ToString());
+            s.Quantity, s.SourceType == SubmissionSourceType.Web ? s.CreatedAtUtc : s.SubmittedAtUtc, SubmissionStatusText.Display(s.Status), s.ProcessedAtUtc, s.ProcessedBy,
+            s.SourceType.ToString(), s.TradeId);
 
     private static SubmissionResult NotCommitted() =>
         new(SubmissionResultKind.Failed, 503, null, new ApiError(ErrorCodes.NotCommitted, "The entry was NOT recorded because of a server problem. It will be retried.", Retryable: true));

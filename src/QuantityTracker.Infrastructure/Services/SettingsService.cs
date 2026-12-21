@@ -23,6 +23,7 @@ public sealed class SettingsService(IDbContextFactory<AppDbContext> factory, DbW
     {
         if (settings.MaxQuantity < 1) throw new DomainValidationException("Maximum quantity must be at least 1.");
         if (settings.RetentionDays < 0) throw new DomainValidationException("Retention days cannot be negative.");
+        settings = settings with { TradeFields = TradeFields.NormalizeDefinitions(settings.TradeFields) };
         var kv = ToDictionary(settings);
         await queue.EnqueueAsync(async (db, c) =>
         {
@@ -50,6 +51,8 @@ public sealed class SettingsService(IDbContextFactory<AppDbContext> factory, DbW
         [nameof(AppSettings.BackupDirectory)] = s.BackupDirectory,
         [nameof(AppSettings.AutoStart)] = s.AutoStart.ToString(),
         [nameof(AppSettings.AutoAcceptSamePortReplacement)] = s.AutoAcceptSamePortReplacement.ToString(),
+        [nameof(AppSettings.RejectEnabled)] = s.RejectEnabled.ToString(),
+        [nameof(AppSettings.TradeFields)] = TradeFields.Serialize(s.TradeFields),
     };
 
     internal static AppSettings FromDictionary(IReadOnlyDictionary<string, string?> kv)
@@ -69,6 +72,8 @@ public sealed class SettingsService(IDbContextFactory<AppDbContext> factory, DbW
             BackupDirectory = Str(nameof(AppSettings.BackupDirectory), d.BackupDirectory),
             AutoStart = Bool(nameof(AppSettings.AutoStart), d.AutoStart),
             AutoAcceptSamePortReplacement = Bool(nameof(AppSettings.AutoAcceptSamePortReplacement), d.AutoAcceptSamePortReplacement),
+            RejectEnabled = Bool(nameof(AppSettings.RejectEnabled), d.RejectEnabled),
+            TradeFields = TradeFields.ParseDefinitions(Str(nameof(AppSettings.TradeFields), null)),
         };
     }
 }

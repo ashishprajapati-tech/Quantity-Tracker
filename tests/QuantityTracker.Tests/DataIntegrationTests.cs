@@ -116,7 +116,7 @@ public class DataIntegrationTests
         var rowA = report.Rows.Single(r => (string?)r[0] == "Operator A");
         Assert.Equal(3, rowA[cols.IndexOf("Total Entries")]);
         Assert.Equal(60L, rowA[cols.IndexOf("Total Quantity")]);
-        Assert.Equal(20L, rowA[cols.IndexOf("Processed Quantity")]);
+        Assert.Equal(20L, rowA[cols.IndexOf("Accepted Quantity")]);
         Assert.Equal(40L, rowA[cols.IndexOf("Pending Quantity")]);
         var total = report.Rows.Single(r => (string?)r[0] == "TOTAL");
         Assert.Equal(72L, total[cols.IndexOf("Total Quantity")]);
@@ -130,7 +130,7 @@ public class DataIntegrationTests
         var csvDir = Path.Combine(Path.GetTempPath(), "qt-csv-" + Guid.NewGuid().ToString("N"));
         var path = await new CsvExporter().WriteReportAsync(csvDir, new ReportRequest(ReportType.OperatorWise, today, today), report, true);
         var lines = await File.ReadAllLinesAsync(path);
-        Assert.StartsWith("Operator,Employee Code,Date,Total Entries,Total Quantity,Processed Quantity,Pending Quantity", lines[0].TrimStart('\uFEFF'));
+        Assert.StartsWith("Operator,Employee Code,Date,Total Entries,Total Quantity,Accepted Quantity,Rejected Quantity,Pending Quantity", lines[0].TrimStart('\uFEFF'));
         Directory.Delete(csvDir, true);
     }
 

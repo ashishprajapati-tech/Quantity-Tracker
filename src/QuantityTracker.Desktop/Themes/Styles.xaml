@@ -157,6 +157,9 @@
         <Setter Property="Margin" Value="0" />
         <Setter Property="FontSize" Value="13" />
     </Style>
+    <Style x:Key="RejectButton" TargetType="Button" BasedOn="{StaticResource DoneButton}">
+        <Setter Property="Background" Value="{DynamicResource Danger}" />
+    </Style>
     <Style x:Key="KeypadButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
         <Setter Property="Width" Value="58" />
         <Setter Property="Height" Value="48" />
@@ -232,7 +235,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Submission status pill: requires DataContext.StatusText ("Pending"/"Done") -->
+    <!-- Submission status pill: requires DataContext.StatusText ("Pending"/"Accepted"/"Rejected") -->
     <Style x:Key="SubmissionPill" TargetType="Border">
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="9,2" />
@@ -240,9 +243,13 @@
         <Setter Property="Background" Value="{DynamicResource WarningSoft}" />
         <Setter Property="TextElement.Foreground" Value="{DynamicResource Warning}" />
         <Style.Triggers>
-            <DataTrigger Binding="{Binding StatusText}" Value="Done">
+            <DataTrigger Binding="{Binding StatusText}" Value="Accepted">
                 <Setter Property="Background" Value="{DynamicResource SuccessSoft}" />
                 <Setter Property="TextElement.Foreground" Value="{DynamicResource Success}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusText}" Value="Rejected">
+                <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource Danger}" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
@@ -274,6 +281,10 @@
     <!-- Shared filter bar (FilterBarViewModel) -->
     <DataTemplate x:Key="FilterBarTemplate">
         <WrapPanel Orientation="Horizontal">
+            <StackPanel Margin="0,0,10,0" Visibility="{Binding ShowTrade, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="Trade" Style="{StaticResource FieldLabel}" />
+                <ComboBox Width="220" ItemsSource="{Binding Trades}" SelectedItem="{Binding SelectedTrade}" DisplayMemberPath="Label" />
+            </StackPanel>
             <StackPanel Margin="0,0,10,0">
                 <TextBlock Text="Operator" Style="{StaticResource FieldLabel}" />
                 <ComboBox Width="170" ItemsSource="{Binding Operators}" SelectedItem="{Binding SelectedOperator}" DisplayMemberPath="Label" />

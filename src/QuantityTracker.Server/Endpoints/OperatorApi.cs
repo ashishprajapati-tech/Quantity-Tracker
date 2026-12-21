@@ -22,18 +22,20 @@ public static class OperatorApi
 
         var op = api.MapGroup("").RequireAuthorization(OperatorPolicy).AddEndpointFilter<CsrfFilter>();
         // Resume: a page load with a still-valid session cookie gets its session back (no second session is created).
-        op.MapGet("/session", (HttpContext ctx, OperatorSessionService svc, Microsoft.Extensions.Options.IOptions<Hosting.ServerOptions> options, IClock clock) =>
+        op.MapGet("/session", async (HttpContext ctx, OperatorSessionService svc, TradeApiService trades, Microsoft.Extensions.Options.IOptions<Hosting.ServerOptions> options, IClock clock) =>
         {
             var o = Current(ctx);
             return Results.Ok(new OperatorSessionDto(o.SessionId, o.OperatorId, o.OperatorNumber, o.OperatorName, o.RoomId, o.RoomCode, o.RoomName, o.ExpiresAtUtc,
-                o.CsrfToken, svc.Policy(), options.Value.Simulation, clock.UtcNow));
+                o.CsrfToken, svc.Policy(), options.Value.Simulation, clock.UtcNow, await trades.OperatorViewAsync(ctx.RequestAborted)));
         });
-        op.MapPost("/session/heartbeat", async (HttpContext ctx, OperatorSessionService svc, IClock clock) =>
+        op.MapPost("/session/heartbeat", async (HttpContext ctx, OperatorSessionService svc, TradeApiService trades, IClock clock) =>
         {
             var o = Current(ctx);
             await svc.TouchAsync(o.SessionId, clock.UtcNow);
-            return Results.Ok(new HeartbeatDto(clock.UtcNow, o.ExpiresAtUtc));
+            return Results.Ok(new HeartbeatDto(clock.UtcNow, o.ExpiresAtUtc, await trades.OperatorViewAsync(ctx.RequestAborted)));
         });
+        // Polled by the page while it waits for a trade to start (cheaper than a heartbeat: no session write).
+        op.MapGet("/trade", async (TradeApiService trades, HttpContext ctx) => Results.Ok(await trades.OperatorViewAsync(ctx.RequestAborted)));
         op.MapPost("/auth/logout", async (HttpContext ctx, OperatorSessionService svc) =>
         {
             await svc.EndAsync(Current(ctx).SessionId, SessionState.LoggedOut, "Logged out", Current(ctx).OperatorNumber);
@@ -51,7 +53,7 @@ public static class OperatorApi
     private static AuthenticatedOperator Current(HttpContext ctx) =>
         ctx.Features.Get<AuthenticatedOperator>() ?? throw new InvalidOperationException("No authenticated operator");
 
-    private static async Task<IResult> LoginAsync(HttpContext ctx, OperatorLoginRequest? body, OperatorSessionService svc)
+    private static async Task<IResult> LoginAsync(HttpContext ctx, OperatorLoginRequest? body, OperatorSessionService svc, TradeApiService trades)
     {
         if (body is null) return Results.Json(new ApiError(ErrorCodes.ValidationFailed, "Missing login details."), statusCode: 400);
         ctx.Request.Cookies.TryGetValue(AuthSchemes.DeviceCookie, out var deviceKey);
@@ -64,7 +66,7 @@ public static class OperatorApi
         var outcome = await svc.LoginAsync(body, new LoginClient(deviceKey, existing, ctx.Connection.RemoteIpAddress?.ToString(), ctx.Request.Headers.UserAgent.ToString()), CancellationToken.None);
         if (!outcome.Success) return Results.Json(outcome.Error, statusCode: outcome.StatusCode);
         ctx.Response.Cookies.Append(AuthSchemes.OperatorCookie, outcome.Token!, CookieOptions(outcome.Session!.ExpiresAtUtc));
-        return Results.Ok(outcome.Session);
+        return Results.Ok(outcome.Session with { Trade = await trades.OperatorViewAsync(CancellationToken.None) });
     }
 
     private static async Task<IResult> SubmitAsync(HttpContext ctx, SubmissionCoordinator coordinator, ISettingsService settings)

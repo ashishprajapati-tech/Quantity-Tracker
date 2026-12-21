@@ -11,7 +11,7 @@
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Text="Submission history" Style="{StaticResource PageTitle}" />
-                    <TextBlock Text="All Pending and Done records. Records are never deleted by Done." Style="{StaticResource Muted}" />
+                    <TextBlock Text="All pending, accepted and rejected records. Accepting or rejecting never deletes a record." Style="{StaticResource Muted}" />
                 </StackPanel>
             </DockPanel>
             <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,4,12,10" Margin="0,0,0,12">
@@ -28,6 +28,7 @@
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" EnableRowVirtualization="True">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Serial No." Binding="{Binding Id}" Width="80" />
+                        <DataGridTextColumn Header="Trade" Binding="{Binding Trade}" Width="*" MinWidth="90" />
                         <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="1.3*" MinWidth="120" />
                         <DataGridTextColumn Header="Room / Location" Binding="{Binding Location}" Width="*" MinWidth="90" />
                         <DataGridTextColumn Header="Device" Binding="{Binding Device}" Width="80" />
@@ -44,15 +45,20 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Processed at" Binding="{Binding ProcessedAt}" Width="140" />
+                        <DataGridTextColumn Header="Accepted / rejected at" Binding="{Binding ProcessedAt}" Width="140" />
                         <DataGridTextColumn Header="By" Binding="{Binding ProcessedBy}" Width="90" />
-                        <DataGridTemplateColumn Header="Action" Width="95">
+                        <DataGridTemplateColumn Header="Action" Width="176">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Button Content="Done" Style="{StaticResource DoneButton}" Margin="0,3"
-                                            Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}"
-                                            Command="{Binding DataContext.MarkDoneCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                            CommandParameter="{Binding}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,3" Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}">
+                                        <Button Content="Accept" Style="{StaticResource DoneButton}" Margin="0,0,6,0"
+                                                Command="{Binding DataContext.AcceptCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Reject" Style="{StaticResource RejectButton}"
+                                                Visibility="{Binding DataContext.RejectEnabled, RelativeSource={RelativeSource AncestorType=DataGrid}, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding DataContext.RejectCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

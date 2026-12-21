@@ -76,14 +76,14 @@ public class DashboardTests
     {
         public readonly HubConnection Connection;
         public readonly ConcurrentQueue<QueueItemDto> Committed = new();
-        public readonly ConcurrentQueue<SubmissionProcessedDto> Processed = new();
+        public readonly ConcurrentQueue<SubmissionsProcessedDto> Processed = new();
         public readonly ConcurrentQueue<PresenceChangedDto> Presence = new();
 
         public Dashboard(HubConnection c)
         {
             Connection = c;
             c.On<QueueItemDto>(HubEvents.SubmissionCommitted, Committed.Enqueue);
-            c.On<SubmissionProcessedDto>(HubEvents.SubmissionProcessed, Processed.Enqueue);
+            c.On<SubmissionsProcessedDto>(HubEvents.SubmissionsProcessed, Processed.Enqueue);
             c.On<PresenceChangedDto>(HubEvents.PresenceChanged, Presence.Enqueue);
         }
 
@@ -142,7 +142,9 @@ public class DashboardTests
         Assert.Single(dashA.Processed);
         Assert.Single(dashB.Processed);
         var processed = dashB.Processed.Single();
-        Assert.Equal(first.Sequence, processed.Sequence);
+        Assert.Equal([first.Sequence], processed.Sequences);
+        Assert.Equal([id], processed.Ids);
+        Assert.Equal("Accepted", processed.Status);
         Assert.Equal(adminA.Session.UserName, processed.ProcessedBy);
 
         var kpiAfter = await adminA.GetAsync<KpiDto>("/api/admin/kpis?scope=today");

@@ -55,7 +55,7 @@ public class DesktopClientTests
         // Done from the desktop
         var first = live.Pending[0];
         var done = await live.MarkDoneAsync(first);
-        Assert.Equal("Done", done.Status);
+        Assert.Equal("Accepted", done.Status);
         Assert.DoesNotContain(live.Pending, p => p.Sequence == first.Sequence);
 
         // Done from another admin (web console): arrives as a notification

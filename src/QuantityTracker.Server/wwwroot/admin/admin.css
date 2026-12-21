@@ -20,6 +20,7 @@ input:focus, select:focus { outline: 2px solid rgba(31,111,235,.35); border-colo
 button, .button { font: inherit; cursor: pointer; border-radius: 6px; padding: 7px 14px; border: 1px solid var(--border); background: #fff; color: var(--text); text-decoration: none; display: inline-block; }
 button.primary { background: var(--accent-2); color: #fff; border-color: var(--accent-2); font-weight: 600; }
 button.done { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 700; min-width: 72px; }
+button.reject { background: #fff; color: var(--err); border-color: #f0b4ae; font-weight: 700; min-width: 72px; }
 button.danger { color: var(--err); border-color: #f0b4ae; }
 button:disabled { opacity: .5; cursor: default; }
 button.link { background: none; border: 0; color: var(--accent-2); text-decoration: underline; padding: 2px 4px; }
@@ -46,6 +47,20 @@ button.link.light { color: #cfe3ff; }
 .kpi { background: var(--card); border-radius: 10px; padding: 10px 14px; border-left: 4px solid var(--accent-2); }
 .kpi.warn { border-left-color: #e0a100; }
 .kpi.ok { border-left-color: var(--ok); }
+.kpi.err { border-left-color: var(--err); }
+.k-sub { display: block; color: var(--muted); font-size: .8rem; }
+.tradebar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 0; background: var(--card); border-radius: 10px; padding: 10px 14px; }
+.tradebar label { margin: 0; display: flex; align-items: center; gap: 8px; }
+.tradebar select { min-width: 260px; font-weight: 600; }
+.banner { border-radius: 8px; padding: 10px 14px; font-weight: 600; margin: 10px 0 0; }
+.banner.warn { background: var(--warn-bg); color: var(--warn); }
+.actions-bar { justify-content: flex-start; align-items: center; margin: 6px 0; }
+.grid th.check, .grid td.check { width: 34px; text-align: center; }
+.grid tr.selected { background: #eaf2ff; }
+.trade-form .filters label input, .trade-form .filters label select { min-width: 160px; }
+#trade-fields { display: contents; }
+.fields-grid input[type=text] { width: 100%; }
+.settings .fields-grid label { display: inline; }
 .k-label { display: block; color: var(--muted); font-size: .82rem; }
 .k-value { font-size: 1.8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .bar { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -84,3 +99,4 @@ table.grid { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
 dialog { border: 0; border-radius: 12px; padding: 22px; max-width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
 dialog::backdrop { background: rgba(10,20,30,.55); }
 .pin { font-size: 2.6rem; font-weight: 800; letter-spacing: .25em; text-align: center; background: #f2f6fa; border-radius: 8px; padding: 12px; font-variant-numeric: tabular-nums; user-select: all; }
+.grid tr.total td { font-weight: 800; background: #f5f8fb; }

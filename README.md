@@ -1,6 +1,6 @@
 # Quantity Control Center: multi-USB numpad quantity tracking
 
-A native Windows desktop application (WPF, .NET 10). 12–15 operators share one PC, and each has a dedicated USB numeric keypad. Every keystroke is attributed to the physical numpad that produced it. An operator types a quantity and presses **Enter**, and the application records the quantity against that operator with a timestamp and the status **Pending**. A supervisor processes the queue on a live dashboard by pressing **Done**.
+A native Windows desktop application (WPF, .NET 10). 12–15 operators share one PC, and each has a dedicated USB numeric keypad. Every keystroke is attributed to the physical numpad that produced it. An operator types a quantity and presses **Enter**, and the application records the quantity against that operator with a timestamp and the status **Pending**. Entries are recorded only while the admin has a **trade** running. The admin works through the queue on a live dashboard with **Accept** (and, if enabled in Settings, **Reject**).
 
 It runs on Windows only: there is no browser, Electron or web view. Input is captured with the Win32 **Raw Input** API, so the app keeps recording while it is in the background, and it identifies each keypad by its physical USB port (or its serial number, when the device has one).
 
@@ -9,6 +9,25 @@ It runs on Windows only: there is no browser, Electron or web view. Input is cap
 | ![](docs/screenshots/dashboard-light.png) | ![](docs/screenshots/dashboard-dark.png) |
 
 More screenshots are in [docs/screenshots](docs/screenshots). They were captured from the real application running in Simulation mode.
+
+### New: trades, Accept and Reject
+
+- **Trades.** The admin creates a trade (a name plus custom fields defined in Settings → Trade fields: Text, Number, Date or
+  Dropdown, each optionally required) and presses **Start**. Only one trade runs at a time. Every entry is stamped with the
+  running trade.
+- **No trade, no entry.** While no trade is running, a USB-numpad entry is **discarded**: the device shows "NOT recorded",
+  and the dashboard's activity list and the device event log record it. Network operators see "No trade running" and cannot
+  send; a request that still reaches the server is refused with `409 no_trade_running` and written to the audit trail.
+- **Accept** (formerly *Done*) one entry, the selected entries, or **Accept all** pending entries of the trade chosen in the
+  dashboard filter. *Accept all* covers only the entries on screen when it was pressed (up to that FCFS sequence), never later arrivals.
+- **Reject** works the same way. Its buttons appear only when **Settings → Enable Reject** is on. No reason is asked for.
+- **Ending a trade** is never blocked by pending entries. They can still be accepted or rejected afterwards; the time and user
+  of every Accept / Reject are recorded.
+- The **dashboard** shows the totals of the selected trade: entries, quantity, pending, accepted, rejected. The **reports**
+  have a trade filter, a *Trade-wise* report (one row per trade with its fields), and per-operator breakdowns of a trade.
+- Only the admin creates, starts and ends trades (desktop **Trades** page; web console **Trades** tab; on the network server
+  only the *Administrator* role). Existing entries from before this change belong to no trade and can be filtered as
+  "Entries without trade". The stored status value `Done` is unchanged and is shown as **Accepted**.
 
 ### New: network multi-operator mode (phones, tablets, PCs)
 
@@ -20,8 +39,8 @@ authority for the **first-come-first-served order**.
 |---|---|
 | **QuantityTracker.Server** (Windows service) | ASP.NET Core + SQLite (WAL) + SignalR over HTTPS. Group-committed FCFS sequence numbers, idempotent submissions, strict single session per operator, PIN administration, audit, backups, health checks. |
 | **Operator page** `https://<server>:5443/` | Room ID + Operator Number + PIN. Then a large quantity field: type, **Enter** (or numpad Enter), confirmation with the FCFS number. Unconfirmed entries are kept on the device and re-sent safely. |
-| **Admin console** `https://<server>:5443/admin/` | Live queue in FCFS order with **Done**, KPIs, history, filters and CSV. Operators, rooms, PINs, sessions (force logout), login attempts, settings, admin users, audit, health and latency. |
-| **Desktop app → Network page** | The existing app as an admin client of the server: live queue, Done, KPIs, history and CSV, logged-in operators, PIN reset. The USB-numpad pages are unchanged. |
+| **Admin console** `https://<server>:5443/admin/` | Trades (create, start, end, custom fields, per-operator breakdown). Live queue of the selected trade in FCFS order with **Accept** / **Reject** (single, selected, all), trade totals, history, filters and CSV. Operators, rooms, PINs, sessions (force logout), login attempts, settings, admin users, audit, health and latency. |
+| **Desktop app → Network page** | The existing app as an admin client of the server: trade selector with Start / End, live queue with Accept / Reject, trade totals, history and CSV, logged-in operators, PIN reset. The USB-numpad pages are unchanged. |
 
 Documents:
 - [docs/NETWORK_ARCHITECTURE.md](docs/NETWORK_ARCHITECTURE.md): design, FCFS rule, sessions, security.
@@ -162,7 +181,7 @@ Do this on the production PC, with the hubs and numpads cabled the way they will
 Command: `dotnet test tests/QuantityTracker.Tests`. Last run on the development machine (Windows 11 Pro, .NET SDK 10.0.405):
 
 ```
-Passed!  - Failed: 0, Passed: 65, Skipped: 0, Total: 65
+Passed!  - Failed: 0, Passed: 72, Skipped: 0, Total: 72
 ```
 
 | Spec scenario | Test(s) |
@@ -180,8 +199,9 @@ Passed!  - Failed: 0, Passed: 65, Skipped: 0, Total: 65
 | 11 moved to a different port | `DeviceMatcherTests.Port_bound_device_moved_*`, `...Serial_bound_device_follows_*`, `...Serial_less_*`, `PipelineIntegrationTests.Port_bound_device_moved_to_another_port_is_held_until_admin_confirms`, `...Serial_bound_device_moved_to_another_port_keeps_working` |
 | 12 identical VID/PID, no serial | `DeviceMatcherTests.Identical_vid_pid_without_serial_are_distinguished_by_port`, `PipelineIntegrationTests.Identical_model_numpads_without_serials_are_attributed_correctly` |
 | 13 reassignment keeps history | `DataIntegrationTests.Operator_reassignment_keeps_historical_attribution` |
-| 14 Done keeps history | `DataIntegrationTests.Done_removes_from_pending_but_keeps_history_and_is_idempotent` |
+| 14 Accept keeps history | `DataIntegrationTests.Done_removes_from_pending_but_keeps_history_and_is_idempotent` |
 | 15 totals / reports | `DataIntegrationTests.Totals_and_reports_distinguish_submitted_and_processed_quantity` |
+| trades | `TradeTests.*`: entry discarded without a running trade, one running trade, ending with pending entries, accepting after the end with time recorded, accept-all cut-off by sequence, Reject, totals, custom field validation, trade filter and trade-wise report |
 | 16 restart persistence | `DataIntegrationTests.Mappings_settings_and_records_survive_restart`, `...Device_is_disconnected_after_restart_when_not_plugged_in` |
 | also covered | conflicts / duplicates, unregistered keyboards never record, device without operator, composite devices, CSV formula-injection guard, Windows Raw Input register/stop smoke test |
 
@@ -200,10 +220,10 @@ The published self-contained build also started in production mode and enumerate
 ### Network mode tests
 
 Commands: `dotnet test tests/QuantityTracker.Server.Tests` and `dotnet test tests/QuantityTracker.BrowserTests` (needs Microsoft Edge).
-Last run on the development machine (Windows 11 Pro, .NET SDK 10.0.405). The server suite passed three consecutive times.
+Last run on the development machine (Windows 11 Pro, .NET SDK 10.0.405) on 20-Dec-2026, with trades (version 1.1.0).
 
 ```
-Passed!  - Failed: 0, Passed: 59, Skipped: 0, Total: 59   (QuantityTracker.Server.Tests)
+Passed!  - Failed: 0, Passed: 64, Skipped: 0, Total: 64   (QuantityTracker.Server.Tests)
 Passed!  - Failed: 0, Passed:  5, Skipped: 0, Total:  5   (QuantityTracker.BrowserTests, real Edge)
 ```
 

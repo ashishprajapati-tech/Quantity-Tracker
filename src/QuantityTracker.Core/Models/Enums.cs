@@ -1,9 +1,36 @@
 namespace QuantityTracker.Core.Models;
 
+/// <summary>Stored as text. <see cref="Done"/> is shown to users as "Accepted" (the stored value predates trades).</summary>
 public enum SubmissionStatus
 {
     Pending = 0,
+    /// <summary>Accepted by the administrator.</summary>
     Done = 1,
+    /// <summary>Rejected by the administrator (only when Reject is enabled in Settings). Final, like Done.</summary>
+    Rejected = 2,
+}
+
+public static class SubmissionStatusText
+{
+    public const string Pending = "Pending";
+    public const string Accepted = "Accepted";
+    public const string Rejected = "Rejected";
+
+    public static string Display(SubmissionStatus s) => s switch
+    {
+        SubmissionStatus.Done => Accepted,
+        SubmissionStatus.Rejected => Rejected,
+        _ => Pending,
+    };
+
+    /// <summary>Parses a status filter: "Pending", "Accepted" (or the legacy "Done") and "Rejected". Anything else = no filter.</summary>
+    public static SubmissionStatus? Parse(string? text) => text?.Trim().ToLowerInvariant() switch
+    {
+        "pending" => SubmissionStatus.Pending,
+        "accepted" or "done" => SubmissionStatus.Done,
+        "rejected" => SubmissionStatus.Rejected,
+        _ => null,
+    };
 }
 
 /// <summary>Runtime connection state of a registered device.</summary>

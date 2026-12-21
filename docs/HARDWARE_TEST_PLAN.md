@@ -34,6 +34,8 @@ Use a trial data folder for the destructive tests, so production data stays clea
 
 ## B. Entry and attribution
 
+Before B1, create a trade on the **Trades** page and press **Start trade**. Without a running trade, numpad entries are discarded (see C0).
+
 | # | Steps | Expected | Result |
 |---|---|---|---|
 | B1 | On numpad 1 type `25` Enter. | One Pending row: Operator 1, the correct room, USB-01, the correct hub/port, qty 25, the current time. | |
@@ -55,8 +57,11 @@ Use a trial data folder for the destructive tests, so production data stays clea
 | # | Steps | Expected | Result |
 |---|---|---|---|
 | C1 | Watch the dashboard during B4. | New rows appear live, and the KPIs update. | |
-| C2 | Click Done on a row; double-click Done on another row quickly. | Each row leaves the queue once. Processed count and quantity increase by the right amounts. No duplicates. | |
-| C3 | History, with the Done status filter. | The rows are still present, with processed time and user. | |
+| C0 | With **no trade running**, type `12` Enter on a numpad. Then create a trade on the Trades page and press **Start trade**. | The entry is NOT recorded: the device shows "NOT recorded" and Live activity says "No trade is running – entry discarded". After the start, new entries are recorded and appear under the trade. | |
+| C2 | Click Accept on a row; double-click Accept on another row quickly. Select three rows and click *Accept selected*. | Each row leaves the queue once. The trade's Accepted count and quantity increase by the right amounts. No duplicates. | |
+| C2a | Settings → Enable Reject on. Reject one row. Then *Accept all* while a numpad sends a new entry. | Reject buttons appear only with the setting on. The rejected row shows as Rejected. *Accept all* does not include the entry that arrived after the click. | |
+| C2b | End the trade with entries still pending, then accept them. | Ending is allowed. Entries can still be accepted; the accept time is after the trade's end time. New numpad entries are discarded until a trade is started. | |
+| C3 | History, with the Accepted / Rejected status filters and the trade filter. | The rows are still present, with Accepted / Rejected time and user, and the trade. | |
 | C4 | Filter by operator, room, device and date range; search for a quantity. | The lists filter correctly. | |
 | C5 | Reports: operator-, device-, room- and date-wise, plus the daily summary. Export CSV and open it in Excel. | Totals equal the dashboard totals. The CSV opens, with no formula execution. | |
 

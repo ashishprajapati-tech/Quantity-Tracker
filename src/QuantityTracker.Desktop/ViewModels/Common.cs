@@ -67,18 +67,25 @@ public sealed partial class SubmissionRowViewModel(Submission s) : ObservableObj
     public int Quantity => Model.Quantity;
     public string Date => Model.SubmittedAtUtc.ToLocalTime().ToString("yyyy-MM-dd");
     public string Time => Model.SubmittedAtUtc.ToLocalTime().ToString("HH:mm:ss");
-    public string StatusText => Model.Status == SubmissionStatus.Done ? "Done" : "Pending";
+    public string StatusText => SubmissionStatusText.Display(Model.Status);
     public bool IsPending => Model.Status == SubmissionStatus.Pending;
     public string? ProcessedAt => Model.ProcessedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
     public string? ProcessedBy => Model.ProcessedBy;
     public string Source => Model.Source;
 
+    public long Sequence => Model.FcfsSequence;
+    public int? TradeId => Model.TradeId;
+    /// <summary>Trade label, filled in by the page that shows the row.</summary>
+    public string? Trade { get; set; }
+
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _isNew;
+    [ObservableProperty] private bool _isSelected;
 
-    public void MarkDoneLocally(string user)
+    public void MarkProcessedLocally(SubmissionStatus status, string user)
     {
-        Model.Status = SubmissionStatus.Done;
+        if (Model.Status != SubmissionStatus.Pending) return;
+        Model.Status = status;
         Model.ProcessedAtUtc = DateTime.UtcNow;
         Model.ProcessedBy = user;
         OnPropertyChanged(string.Empty);
@@ -91,14 +98,20 @@ public sealed partial class FilterBarViewModel : ObservableObject
     public const string AllRooms = "All rooms";
     private static readonly Option AllOperators = new(null, "All operators");
     private static readonly Option AllDevices = new(null, "All devices");
+    public static readonly Option AllTrades = new(null, "All trades");
+    /// <summary>Entries recorded before trades existed.</summary>
+    public static readonly Option NoTrade = new(-1, "Before trades (no trade)");
 
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private bool _suspend;
 
-    public FilterBarViewModel(bool showStatus, bool showSearch, string defaultStatus = "All")
+    public FilterBarViewModel(bool showStatus, bool showSearch, string defaultStatus = "All", bool showTrade = false)
     {
         ShowStatus = showStatus;
         ShowSearch = showSearch;
+        ShowTrade = showTrade;
+        Trades.Add(AllTrades);
+        _selectedTrade = AllTrades;
         _selectedStatus = defaultStatus;
         _debounce.Tick += (_, _) =>
         {
@@ -115,11 +128,16 @@ public sealed partial class FilterBarViewModel : ObservableObject
 
     public bool ShowStatus { get; }
     public bool ShowSearch { get; }
+    public bool ShowTrade { get; }
+    public ObservableCollection<Option> Trades { get; } = [];
     public ObservableCollection<Option> Operators { get; } = [];
     public ObservableCollection<Option> Devices { get; } = [];
     public ObservableCollection<string> Rooms { get; } = [];
-    public IReadOnlyList<string> Statuses { get; } = ["All", "Pending", "Done"];
+    public IReadOnlyList<string> Statuses { get; } = ["All", SubmissionStatusText.Pending, SubmissionStatusText.Accepted, SubmissionStatusText.Rejected];
+    /// <summary>Trade id → "#id name" for the Trade column.</summary>
+    public Dictionary<int, string> TradeLabels { get; } = [];
 
+    [ObservableProperty] private Option? _selectedTrade;
     [ObservableProperty] private Option? _selectedOperator;
     [ObservableProperty] private Option? _selectedDevice;
     [ObservableProperty] private string? _selectedRoom;
@@ -130,6 +148,7 @@ public sealed partial class FilterBarViewModel : ObservableObject
 
     public event Action? Changed;
 
+    partial void OnSelectedTradeChanged(Option? value) => Fire();
     partial void OnSelectedOperatorChanged(Option? value) => Fire();
     partial void OnSelectedDeviceChanged(Option? value) => Fire();
     partial void OnSelectedRoomChanged(string? value) => Fire();
@@ -178,6 +197,37 @@ public sealed partial class FilterBarViewModel : ObservableObject
         }
     }
 
+    public async Task LoadTradesAsync(ITradeService trades)
+    {
+        var list = await trades.GetAllAsync();
+        _suspend = true;
+        try
+        {
+            var keep = SelectedTrade?.Id;
+            Trades.Clear();
+            Trades.Add(AllTrades);
+            TradeLabels.Clear();
+            foreach (var t in list)
+            {
+                Trades.Add(new Option(t.Trade.Id, TradeOption.Label(t.Trade)));
+                TradeLabels[t.Trade.Id] = t.Trade.Label;
+            }
+            Trades.Add(NoTrade);
+            SelectedTrade = Trades.FirstOrDefault(o => o.Id == keep) ?? AllTrades;
+        }
+        finally
+        {
+            _suspend = false;
+        }
+    }
+
+    public void SelectTrade(int tradeId)
+    {
+        _suspend = true;
+        SelectedTrade = Trades.FirstOrDefault(o => o.Id == tradeId) ?? AllTrades;
+        _suspend = false;
+    }
+
     public void SelectOperator(int operatorId)
     {
         _suspend = true;
@@ -185,7 +235,9 @@ public sealed partial class FilterBarViewModel : ObservableObject
         _suspend = false;
     }
 
-    public SubmissionStatus? Status => SelectedStatus switch { "Pending" => SubmissionStatus.Pending, "Done" => SubmissionStatus.Done, _ => null };
+    public SubmissionStatus? Status => SubmissionStatusText.Parse(SelectedStatus);
+    public int? TradeId => SelectedTrade?.Id is int id && id > 0 ? id : null;
+    public bool WithoutTrade => SelectedTrade?.Id == NoTrade.Id;
     public string? Room => SelectedRoom is null or AllRooms ? null : SelectedRoom;
     public DateTime? FromUtc => FromDate?.Date.ToUniversalTime();
     public DateTime? ToUtcExclusive => ToDate?.Date.AddDays(1).ToUniversalTime();
@@ -200,11 +252,15 @@ public sealed partial class FilterBarViewModel : ObservableObject
         ToUtcExclusive = ToUtcExclusive,
         Search = ShowSearch && !string.IsNullOrWhiteSpace(SearchText) ? SearchText.Trim() : null,
         Take = take,
+        TradeId = TradeId,
+        WithoutTrade = WithoutTrade,
     };
 
     /// <summary>Client-side equivalent of the query for live inserts (search excluded: re-query handles it).</summary>
     public bool Matches(Submission s) =>
-        (SelectedOperator?.Id is not int op || s.OperatorId == op)
+        (TradeId is not int trade || s.TradeId == trade)
+        && (!WithoutTrade || s.TradeId is null)
+        && (SelectedOperator?.Id is not int op || s.OperatorId == op)
         && (SelectedDevice?.Id is not int dev || s.DeviceId == dev)
         && (Room is null || string.Equals(s.LocationSnapshot, Room, StringComparison.OrdinalIgnoreCase))
         && (FromUtc is not DateTime f || s.SubmittedAtUtc >= f)
@@ -220,6 +276,7 @@ public sealed partial class FilterBarViewModel : ObservableObject
     private void Clear()
     {
         _suspend = true;
+        SelectedTrade = AllTrades;
         SelectedOperator = AllOperators;
         SelectedDevice = AllDevices;
         SelectedRoom = AllRooms;
@@ -230,4 +287,10 @@ public sealed partial class FilterBarViewModel : ObservableObject
         _suspend = false;
         Changed?.Invoke();
     }
+}
+
+public static class TradeOption
+{
+    public static string State(TradeStatus s) => s switch { TradeStatus.Running => "Running", TradeStatus.Draft => "Draft", _ => "Ended" };
+    public static string Label(Trade t) => $"{(t.Status == TradeStatus.Running ? "● " : "")}#{t.Id} {t.Name} – {State(t.Status)}";
 }

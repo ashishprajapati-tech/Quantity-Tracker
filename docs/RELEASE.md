@@ -49,7 +49,7 @@ Follow [HOSTING_GUIDE.md](HOSTING_GUIDE.md) §1–§4:
 **Go-live check (15 minutes):**
 
 - [ ] `https://<server>:5443/health/ready` returns `ready` from a phone on the shop-floor Wi-Fi.
-- [ ] Two operators submit, and the admin console shows both in order. Click **Done** on one; history and CSV show it.
+- [ ] Two operators submit, and the admin console shows both in order. Click **Accept** on one; history and CSV show it as Accepted. (Create and start a trade first: entries are refused while none is running.)
 - [ ] A second device for the same operator is refused with the exact message. **Force logout** releases it.
 - [ ] Reboot the server PC. The service comes back without anyone logging in, and the devices resume without logging in again.
 - [ ] Back up now (System tab), then copy the `Backups` folder to its off-server location.

@@ -32,18 +32,27 @@ public sealed class TestHarness : IAsyncDisposable
     public DeviceMappingService Mapping { get; private set; } = null!;
     public InputPipeline Pipeline { get; private set; } = null!;
     public ReportingService Reporting { get; private set; } = null!;
+    public TradeService Trades { get; private set; } = null!;
     public List<InputNotice> Notices { get; } = [];
     public RuntimeContext Context { get; } = new(true, "tester");
 
     private TestHarness(string path) => DatabasePath = path;
 
     public static async Task<TestHarness> CreateAsync(string? existingDatabase = null, Func<ISubmissionRepository, ISubmissionRepository>? wrapSubmissions = null,
-        SimulatedKeyboardSource? source = null, AppSettings? settings = null)
+        SimulatedKeyboardSource? source = null, AppSettings? settings = null, bool startTrade = true)
     {
         var path = existingDatabase ?? Path.Combine(Path.GetTempPath(), $"qt-test-{Guid.NewGuid():N}.db");
         var h = new TestHarness(path);
         await h.StartAsync(wrapSubmissions, source ?? new SimulatedKeyboardSource(), settings);
+        if (startTrade && await h.Trades.GetRunningAsync() is null) await h.StartTradeAsync();
         return h;
+    }
+
+    /// <summary>Creates and starts a trade (entries are discarded while none is running).</summary>
+    public async Task<Trade> StartTradeAsync(string name = "Test trade", IReadOnlyDictionary<string, string?>? values = null)
+    {
+        var t = await Trades.CreateAsync(new TradeInput(name, values ?? new Dictionary<string, string?>()), "tester");
+        return await Trades.StartAsync(t.Id, "tester");
     }
 
     private async Task StartAsync(Func<ISubmissionRepository, ISubmissionRepository>? wrap, SimulatedKeyboardSource source, AppSettings? settings)
@@ -68,6 +77,7 @@ public sealed class TestHarness : IAsyncDisposable
         Mapping = new DeviceMappingService(Devices, Source, Settings, Events, Context, clock, NullLogger<DeviceMappingService>.Instance);
         Pipeline = new InputPipeline(Source, Mapping, Buffers, SubmissionService, Events, NullLogger<InputPipeline>.Instance);
         Reporting = new ReportingService(Factory);
+        Trades = new TradeService(Factory, Queue, Settings, clock, NullLogger<TradeService>.Instance);
         await Pipeline.StartAsync();
     }
 
@@ -136,6 +146,10 @@ public sealed class FailingSubmissionRepository(ISubmissionRepository inner) : I
     }
 
     public Task<bool> MarkDoneAsync(long id, string user, DateTime at, CancellationToken ct = default) => inner.MarkDoneAsync(id, user, at, ct);
+    public Task<IReadOnlyList<Submission>> ProcessAsync(IReadOnlyCollection<long> ids, SubmissionStatus status, string user, DateTime at, CancellationToken ct = default) =>
+        inner.ProcessAsync(ids, status, user, at, ct);
+    public Task<IReadOnlyList<Submission>> ProcessTradeAsync(int? tradeId, long upToSequence, SubmissionStatus status, string user, DateTime at, CancellationToken ct = default) =>
+        inner.ProcessTradeAsync(tradeId, upToSequence, status, user, at, ct);
     public Task<IReadOnlyList<Submission>> QueryAsync(SubmissionQuery q, CancellationToken ct = default) => inner.QueryAsync(q, ct);
     public Task<SubmissionTotals> GetTotalsAsync(DateTime? f, DateTime? t, CancellationToken ct = default) => inner.GetTotalsAsync(f, t, ct);
     public Task<IReadOnlyList<DeviceStat>> GetDeviceStatsAsync(DateTime? f, DateTime? t, CancellationToken ct = default) => inner.GetDeviceStatsAsync(f, t, ct);

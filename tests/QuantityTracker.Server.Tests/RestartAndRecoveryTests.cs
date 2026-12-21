@@ -138,6 +138,7 @@ public class RestartAndRecoveryTests
         try
         {
             await server.StartAsync();
+            await server.StartTradeAsync();
             var http = server.Client();
             var sessions = new List<PortableSession>();
             for (var n = 1; n <= 12; n++)

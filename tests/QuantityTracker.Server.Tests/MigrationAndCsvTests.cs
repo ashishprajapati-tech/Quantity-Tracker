@@ -111,7 +111,7 @@ public class CsvExportTests
         Assert.Equal(Encoding.UTF8.GetPreamble(), bytes[..3]);
         var table = Csv.Parse(Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3));
 
-        Assert.Equal(["FCFS Sequence", "Operator ID", "Operator Name", "Room", "Quantity", "Submission Date", "Submission Time", "Status", "Processed At", "Processed By", "Source", "Request ID"], table[0]);
+        Assert.Equal(["FCFS Sequence", "Operator ID", "Operator Name", "Room", "Quantity", "Submission Date", "Submission Time", "Status", "Accepted / Rejected At", "Accepted / Rejected By", "Source", "Request ID", "Trade ID", "Trade"], table[0]);
         var data = table.Skip(1).ToList();
         Assert.Equal(rows.Count, data.Count);
         for (var i = 0; i < rows.Count; i++)
@@ -127,11 +127,13 @@ public class CsvExportTests
             Assert.Equal(local.ToString("yyyy-MM-dd"), r[5]);
             Assert.Equal(local.ToString("HH:mm:ss"), r[6]);
             Assert.Matches(@"^\d{2}:\d{2}:\d{2}$", r[6]);
-            Assert.Equal(s.Status == SubmissionStatus.Done ? "Done" : "Pending", r[7]);
+            Assert.Equal(s.Status == SubmissionStatus.Done ? "Accepted" : "Pending", r[7]);
             Assert.Equal(s.ProcessedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "", r[8]);
             Assert.Equal(s.ProcessedBy ?? "", r[9]);
             Assert.Equal("Web", r[10]);
             Assert.Equal(s.SubmissionGuid.ToString(), r[11]);
+            Assert.Equal(s.TradeId?.ToString(CultureInfo.InvariantCulture) ?? "", r[12]);
+            Assert.Equal("Test trade", r[13]);
         }
         Assert.Equal(rows.Sum(s => (long)s.Quantity), data.Sum(r => long.Parse(r[4], CultureInfo.InvariantCulture)));
 

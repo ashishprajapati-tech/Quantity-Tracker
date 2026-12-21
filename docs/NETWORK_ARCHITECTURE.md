@@ -116,8 +116,8 @@ server-arrival order; equal quantities are separate entries.
 
 **Administrators** have separate accounts (`AdminUsers`, PBKDF2 passwords of at least 10 characters, lockout) with two roles:
 
-- **Supervisor**: queue, Done, history, CSV export and KPIs.
-- **Administrator**: everything, including operators, rooms, PINs, sessions, settings, admin users, audit, metrics and backups.
+- **Supervisor**: queue, Accept / Reject, history, CSV export, KPIs, viewing trades and their totals.
+- **Administrator**: everything, including trades (create, start, end, delete a draft, trade fields), operators, rooms, PINs, sessions, settings, admin users, audit, metrics and backups.
 
 The server always keeps at least one active Administrator.
 
@@ -138,8 +138,15 @@ The server always keeps at least one active Administrator.
    - Duplicates are ignored.
    - A "processed" notice that overtakes its "committed" notice is remembered, so it cannot resurrect the item.
    - `LastSequence` is the contiguous high-water mark. A notification beyond `LastSequence + 1` reveals a **gap**. After 400 ms the client fetches `GET /api/admin/queue/changes?after=LastSequence`, which is authoritative.
-3. After a reconnect, the client reloads the snapshot, because Done actions taken by others while it was offline may concern items it already had.
-4. Done is idempotent. It records the time and admin user name, keeps the row (history), writes a `Processed` audit event and notifies all dashboards.
+3. After a reconnect, the client reloads the snapshot, because Accept / Reject actions taken by others while it was offline may concern items it already had.
+4. Accept / Reject (`POST /api/admin/submissions/process`: one id, a selection, or `all` for one trade with `upToSequence`)
+   change only Pending rows, so they are idempotent. They record the time and admin user name, keep the row (history), write
+   `Processed` / `RejectedByAdmin` audit events and notify all dashboards with one `submissionsProcessed` batch event.
+   Reject is refused unless Settings → Enable Reject is on.
+5. Trade changes are pushed as `tradeChanged`. A commit reads the running trade inside the same transaction that allocates
+   the FCFS number: with no trade running the request is refused with `409 no_trade_running` (written to
+   `SubmissionAuditEvents`; the operator page drops it from its outbox and shows "Not recorded"). The operator page shows the
+   running trade (`/api/session`, heartbeat, `GET /api/trade`) and disables sending while none is running.
 
 The same logic exists in C# (`QueueReconciler`, used by the desktop) and in JavaScript (`wwwroot/admin/admin.js`). Both are tested.
 
@@ -153,7 +160,7 @@ The same logic exists in C# (`QueueReconciler`, used by the desktop) and in Java
 | Authorization | Separate authentication schemes for operators and admins, plus role policies. Operators cannot reach admin endpoints or the hub. |
 | Secrets in logs | Request logging records path and status only. PINs, cookies, tokens and passwords are never logged (verified by test and by scanning the load-test server log). |
 | Least privilege | The Windows service runs as the virtual account `NT SERVICE\QuantityTrackerServer`. The data folder and config file are ACL-restricted. |
-| Audit | `SubmissionAuditEvents` covers accept, duplicate retry, refusal at commit and Done. `AuditLog` covers every admin action (PIN issue without the PIN, force logout, settings, and so on). `LoginAttempts` records every login. |
+| Audit | `SubmissionAuditEvents` covers accept, duplicate retry, refusal at commit (including no running trade), admin Accept and Reject. Trade create / start / end / delete and trade-field changes are in `AuditLog`. `AuditLog` covers every admin action (PIN issue without the PIN, force logout, settings, and so on). `LoginAttempts` records every login. |
 
 ## 7. Data model additions (migration `NetworkMultiOperator`)
 

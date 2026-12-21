@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using QuantityTracker.Core.Models;
 using QuantityTracker.Core.Services;
 using QuantityTracker.Desktop.Services;
 using QuantityTracker.Infrastructure;
@@ -41,6 +43,20 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private string? _backupDirectory;
     [ObservableProperty] private bool _autoStart;
     [ObservableProperty] private bool _autoAcceptSamePortReplacement;
+    [ObservableProperty] private bool _rejectEnabled;
+
+    /// <summary>The fields of the New Trade form (edited in place; saved with the other settings).</summary>
+    public ObservableCollection<TradeFieldRow> TradeFieldRows { get; } = [];
+    public IReadOnlyList<TradeFieldType> FieldTypes { get; } = Enum.GetValues<TradeFieldType>();
+
+    [RelayCommand]
+    private void AddTradeField() => TradeFieldRows.Add(new TradeFieldRow());
+
+    [RelayCommand]
+    private void RemoveTradeField(TradeFieldRow? row)
+    {
+        if (row is not null) TradeFieldRows.Remove(row);
+    }
 
     public override Task OnNavigatedToAsync()
     {
@@ -54,6 +70,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         BackupDirectory = s.BackupDirectory;
         AutoStart = AutoStartSafe();
         AutoAcceptSamePortReplacement = s.AutoAcceptSamePortReplacement;
+        RejectEnabled = s.RejectEnabled;
+        TradeFieldRows.Clear();
+        foreach (var f in s.TradeFields) TradeFieldRows.Add(TradeFieldRow.From(f));
         return Task.CompletedTask;
     }
 
@@ -76,8 +95,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             BackupDirectory = string.IsNullOrWhiteSpace(BackupDirectory) ? null : BackupDirectory.Trim(),
             AutoStart = AutoStart,
             AutoAcceptSamePortReplacement = AutoAcceptSamePortReplacement,
+            RejectEnabled = RejectEnabled,
+            TradeFields = TradeFieldRows.Select(r => r.ToDefinition()).ToList(),
         };
         await _settings.SaveAsync(next);
+        TradeFieldRows.Clear();
+        foreach (var f in _settings.Current.TradeFields) TradeFieldRows.Add(TradeFieldRow.From(f));
         ThemeService.Apply(next.Theme);
         if (!App.IsSimulation) AutoStartSet(next.AutoStart);
     }, "Settings saved");
@@ -144,4 +167,23 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (Ui.Confirm($"Restart the application in {target} mode?"))
             App.Restart(!App.IsSimulation);
     }
+}
+
+/// <summary>One editable row of Settings → Trade fields.</summary>
+public sealed partial class TradeFieldRow : ObservableObject
+{
+    [ObservableProperty] private string _label = "";
+    [ObservableProperty] private TradeFieldType _type = TradeFieldType.Text;
+    [ObservableProperty] private bool _required;
+    /// <summary>Dropdown options, comma-separated.</summary>
+    [ObservableProperty] private string _options = "";
+
+    public bool IsDropdown => Type == TradeFieldType.Dropdown;
+    partial void OnTypeChanged(TradeFieldType value) => OnPropertyChanged(nameof(IsDropdown));
+
+    public static TradeFieldRow From(TradeFieldDefinition d) =>
+        new() { Label = d.Label, Type = d.Type, Required = d.Required, Options = string.Join(", ", d.Options ?? []) };
+
+    public TradeFieldDefinition ToDefinition() =>
+        new(Label, Type, Required, Type == TradeFieldType.Dropdown ? Options.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : null);
 }

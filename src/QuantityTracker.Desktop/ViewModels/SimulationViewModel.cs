@@ -22,10 +22,12 @@ public sealed partial class SimulationViewModel : PageViewModel
     private readonly IDeviceMappingService _mapping;
     private readonly InputPipeline _pipeline;
     private readonly ISettingsService _settings;
+    private readonly ITradeService _trades;
 
-    public SimulationViewModel(SimulationService sim, IDeviceMappingService mapping, InputPipeline pipeline, ISettingsService settings, AppEvents events)
+    public SimulationViewModel(SimulationService sim, IDeviceMappingService mapping, InputPipeline pipeline, ISettingsService settings, AppEvents events, ITradeService trades)
     {
         _sim = sim;
+        _trades = trades;
         _mapping = mapping;
         _pipeline = pipeline;
         _settings = settings;
@@ -159,6 +161,12 @@ public sealed partial class SimulationViewModel : PageViewModel
     [RelayCommand]
     private Task Burst() => RunAsync(async () =>
     {
+        if (await _trades.GetRunningAsync() is null)
+        {
+            BurstResult = "Not run – no trade is running, so every entry would be discarded. Create and start a trade on the Trades page first.";
+            BurstPassed = false;
+            return;
+        }
         BurstResult = "Running…";
         var max = Math.Min(_settings.Current.MaxQuantity, 999);
         var r = await Task.Run(() => _sim.RunConcurrentBurstAsync(Math.Clamp(BurstRounds, 1, 500), max));

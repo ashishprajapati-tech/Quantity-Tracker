@@ -25,7 +25,9 @@
     entryView: $("entry-view"), opName: $("op-name"), opNumber: $("op-number"), opRoom: $("op-room"), conn: $("conn"), logout: $("logout"),
     todayQty: $("today-qty"), todayCount: $("today-count"), entryForm: $("entry-form"), qty: $("qty"), send: $("send"), status: $("status"),
     unconfirmedBox: $("unconfirmed-box"), unconfirmed: $("unconfirmed"), recent: $("recent"), hideKb: $("hide-kb"),
+    tradeLine: $("trade-line"),
   };
+  const TRADE_POLL_MS = 4000;
 
   const state = {
     session: null,          // OperatorSessionDto
@@ -38,6 +40,8 @@
     todayCount: 0,
     todayQty: 0,
     currentRequestId: null, // the entry whose value is shown in the input
+    trade: null,            // OperatorTradeDto { running, name }: entries are accepted only while a trade is running
+    tradeTimer: null,
   };
 
   // ------------------------------------------------------------------ outbox (persistent)
@@ -170,6 +174,42 @@
     el.qty.inputMode = hide ? "none" : "numeric";
   }
 
+  // ------------------------------------------------------------------ trade state
+
+  /** Applies the server's trade state: while no trade runs the entry field is locked and the page polls until one starts. */
+  function applyTrade(trade) {
+    if (!trade) return;
+    const wasRunning = state.trade ? state.trade.running : null;
+    state.trade = trade;
+    el.tradeLine.dataset.state = trade.running ? "running" : "waiting";
+    el.tradeLine.textContent = trade.running ? `Trade: ${trade.name}` : "Waiting for the trade to start — entries are not accepted yet";
+    el.qty.disabled = !trade.running;
+    el.send.disabled = !trade.running;
+    if (trade.running) {
+      stopTradePoll();
+      if (wasRunning === false) { showStatus("idle", `Trade "${trade.name}" has started. Ready.`); focusInput(); }
+    } else {
+      startTradePoll();
+      if (wasRunning === true) showStatus("invalid", "The trade has ended. Wait for the next trade to start.");
+    }
+  }
+
+  function startTradePoll() {
+    if (state.tradeTimer) return;
+    state.tradeTimer = setInterval(async () => {
+      if (!state.session) return stopTradePoll();
+      try {
+        const r = await api("GET", "/api/trade", undefined, { timeout: 4000 });
+        if (r.ok) applyTrade(r.data);
+        else if (r.status === 401) sessionEnded(r.data);
+      } catch { /* heartbeat reports the connection */ }
+    }, TRADE_POLL_MS);
+  }
+  function stopTradePoll() {
+    if (state.tradeTimer) clearInterval(state.tradeTimer);
+    state.tradeTimer = null;
+  }
+
   // ------------------------------------------------------------------ session
 
   async function boot() {
@@ -187,6 +227,8 @@
 
   function showLogin(message) {
     stopHeartbeat();
+    stopTradePoll();
+    state.trade = null;
     state.session = null;
     show(el.loginView);
     el.loginError.textContent = message || "";
@@ -227,6 +269,7 @@
     el.qty.readOnly = false;
     el.qty.value = "";
     showStatus("idle", message);
+    applyTrade(session.trade);
     renderOutbox();
     focusInput();
     startHeartbeat();
@@ -277,6 +320,7 @@
       if (r.ok) {
         const wasLost = state.connection !== "connected";
         setConnection("connected");
+        applyTrade(r.data.trade);
         if (wasLost) { await refreshSummary(); processOutbox(); }
       } else if (r.status === 401) sessionEnded(r.data);
       else if (r.status === 403 && r.data?.code === "csrf_failed") await reloadSession();
@@ -288,7 +332,7 @@
 
   async function reloadSession() {
     const r = await api("GET", "/api/session");
-    if (r.ok) state.session = r.data;
+    if (r.ok) { state.session = r.data; applyTrade(r.data.trade); }
     else if (r.status === 401) sessionEnded(r.data);
     return r.ok;
   }
@@ -303,6 +347,10 @@
 
   function submitCurrent() {
     if (!state.session || el.qty.readOnly) return;
+    if (state.trade && !state.trade.running) {
+      showStatus("invalid", "No trade is running. Wait until the administrator starts the trade.");
+      return;
+    }
     const text = el.qty.value.trim();
     const v = validate(text);
     if (!v.ok) {
@@ -378,6 +426,16 @@
           saveOutbox();
           if (await reloadSession()) continue;
           break;
+        }
+        if (r.status === 409 && r.data?.code === "no_trade_running") {
+          // Refused because no trade is running: discarded (not kept, not retried).
+          outbox = outbox.filter((e) => e.requestId !== entry.requestId);
+          saveOutbox();
+          renderOutbox();
+          if (entry.requestId === state.currentRequestId) releaseInput(true);
+          showStatus("failed", `Not recorded: ${entry.quantity} — no trade is running.`);
+          applyTrade({ running: false, name: null });
+          continue;
         }
         if (r.status === 400 || r.status === 409 || r.status === 403) {
           // Definitive refusal: not stored, will not be retried automatically.

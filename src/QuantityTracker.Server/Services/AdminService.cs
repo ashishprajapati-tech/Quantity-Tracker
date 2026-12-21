@@ -329,7 +329,7 @@ public sealed class AdminService(
     {
         var n = network.Current;
         return new ServerSettingsDto(settings.Current.MaxQuantity, n.SessionAbsoluteHours, n.SessionStaleMinutes, n.HeartbeatSeconds, n.LockoutThreshold,
-            n.LockoutMinutes, n.PinExpiryDays, n.PinLength, n.AllowOfflineBuffering, n.MaxOfflineBuffer, n.AdminSessionHours);
+            n.LockoutMinutes, n.PinExpiryDays, n.PinLength, n.AllowOfflineBuffering, n.MaxOfflineBuffer, n.AdminSessionHours, settings.Current.RejectEnabled);
     }
 
     public async Task<ServerSettingsDto> SaveSettingsAsync(ServerSettingsDto dto, string by, CancellationToken ct = default)
@@ -343,7 +343,8 @@ public sealed class AdminService(
         };
         next.Validate();
         await network.SaveAsync(next, ct);
-        if (settings.Current.MaxQuantity != dto.MaxQuantity) await settings.SaveAsync(settings.Current with { MaxQuantity = dto.MaxQuantity }, ct);
+        if (settings.Current.MaxQuantity != dto.MaxQuantity || settings.Current.RejectEnabled != dto.RejectEnabled)
+            await settings.SaveAsync(settings.Current with { MaxQuantity = dto.MaxQuantity, RejectEnabled = dto.RejectEnabled }, ct);
         var now = clock.UtcNow;
         await writer.EnqueueAsync(async (db, c) =>
         {
@@ -355,31 +356,20 @@ public sealed class AdminService(
 
     // ------------------------------------------------------------------ queue processing
 
-    /// <summary>Marks a submission Done. Idempotent. The FCFS sequence and the quantity are never changed.</summary>
+    /// <summary>Accepts one submission (stored status Done). Idempotent. The FCFS sequence and the quantity are never changed.</summary>
     public async Task<(bool Changed, QueueItemDto? Item)> MarkDoneAsync(long id, string by, CancellationToken ct = default)
     {
         var now = clock.UtcNow;
         var (changed, row) = await writer.EnqueueAsync(async (db, c) =>
         {
             await using var tx = await db.Database.BeginTransactionAsync(c);
-            var s = await db.Submissions.FirstOrDefaultAsync(x => x.Id == id, c);
-            if (s is null) return (false, (Submission?)null);
-            if (s.Status == SubmissionStatus.Done) return (false, s);
-            s.Status = SubmissionStatus.Done;
-            s.ProcessedAtUtc = now;
-            s.ProcessedBy = by;
-            db.SubmissionAuditEvents.Add(new SubmissionAuditEvent
-            {
-                SubmissionId = s.Id, FcfsSequence = s.FcfsSequence, RequestId = s.SubmissionGuid, EventType = SubmissionAuditTypes.Processed, AtUtc = now,
-                Actor = "admin:" + by, Details = $"qty {s.Quantity}",
-            });
-            Audit(db, by, "SubmissionDone", "Submission", s.Id.ToString(), $"#{s.FcfsSequence} {s.OperatorCodeSnapshot} qty {s.Quantity}", now);
-            await db.SaveChangesAsync(c);
+            var rows = await SubmissionProcessing.ApplyAsync(db, db.Submissions.Where(x => x.Id == id), SubmissionStatus.Done, by, "admin:" + by, now, c);
             await tx.CommitAsync(c);
-            return (true, s);
+            if (rows.Count == 1) return (true, rows[0]);
+            return (false, await db.Submissions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, c));
         }, ct);
         if (row is null) return (false, null);
-        if (changed) broadcaster.Processed(new SubmissionProcessedDto(row.Id, row.FcfsSequence, row.ProcessedAtUtc!.Value, row.ProcessedBy!));
+        if (changed) broadcaster.Processed(new SubmissionsProcessedDto([row.Id], [row.FcfsSequence], SubmissionStatusText.Accepted, now, by));
         return (changed, SubmissionCoordinator.ToItem(row));
     }
 

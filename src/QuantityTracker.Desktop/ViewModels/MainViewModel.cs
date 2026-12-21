@@ -20,6 +20,7 @@ public sealed partial class MainViewModel : ObservableObject
         _pipeline = pipeline;
         _settings = settings;
         Pages.Add(sp.GetRequiredService<DashboardViewModel>());
+        Pages.Add(sp.GetRequiredService<TradesViewModel>());
         Pages.Add(sp.GetRequiredService<NetworkDashboardViewModel>());
         Pages.Add(sp.GetRequiredService<DevicesViewModel>());
         Pages.Add(sp.GetRequiredService<HistoryViewModel>());
@@ -77,6 +78,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (operatorId is int id) history.PendingOperatorFilter = id;
         if (SelectedPage == history) _ = SafeNavigate(history);
         else SelectedPage = history;
+    }
+
+    public void NavigateToReports(int tradeId)
+    {
+        var reports = Pages.OfType<ReportsViewModel>().First();
+        reports.PendingTradeId = tradeId;
+        if (SelectedPage == reports) _ = SafeNavigate(reports);
+        else SelectedPage = reports;
     }
 
     private void UpdateCaptureStatus()

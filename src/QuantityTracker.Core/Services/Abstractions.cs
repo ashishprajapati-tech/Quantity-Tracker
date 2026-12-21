@@ -33,6 +33,10 @@ public sealed record AppSettings
     public bool AutoStart { get; init; }
     /// <summary>Same model, different serial in a UsbPort-bound registration's port: restore mapping automatically.</summary>
     public bool AutoAcceptSamePortReplacement { get; init; } = true;
+    /// <summary>Shows the Reject buttons next to Accept (dashboards). Off: entries can only be accepted.</summary>
+    public bool RejectEnabled { get; init; }
+    /// <summary>The fields shown on the New Trade form, in order.</summary>
+    public IReadOnlyList<TradeFieldDefinition> TradeFields { get; init; } = [];
 }
 
 public interface ISettingsService
@@ -75,6 +79,10 @@ public sealed record SubmissionQuery
     public string? Search { get; init; }
     public long? BeforeId { get; init; }
     public int Take { get; init; } = 1000;
+    /// <summary>Only entries of this trade.</summary>
+    public int? TradeId { get; init; }
+    /// <summary>Only entries recorded before trades existed (no trade). Ignored when <see cref="TradeId"/> is set.</summary>
+    public bool WithoutTrade { get; init; }
 }
 
 public sealed record SubmissionTotals(
@@ -89,6 +97,13 @@ public interface ISubmissionRepository
     /// <summary>Idempotent on SubmissionGuid. Snapshots operator/device/location inside the same transaction.</summary>
     Task<CreateSubmissionResult> CreateAsync(NewSubmission submission, CancellationToken ct = default);
     Task<bool> MarkDoneAsync(long id, string user, DateTime processedAtUtc, CancellationToken ct = default);
+    /// <summary>Accepts (Done) or rejects the given entries. Only Pending entries change; returns the ones that changed.</summary>
+    Task<IReadOnlyList<Submission>> ProcessAsync(IReadOnlyCollection<long> ids, SubmissionStatus status, string user, DateTime processedAtUtc, CancellationToken ct = default);
+    /// <summary>
+    /// Accepts or rejects every Pending entry of one trade (null = entries without a trade) whose FCFS sequence is at most
+    /// <paramref name="upToSequence"/>: the entries the administrator saw, never one that arrived after the click.
+    /// </summary>
+    Task<IReadOnlyList<Submission>> ProcessTradeAsync(int? tradeId, long upToSequence, SubmissionStatus status, string user, DateTime processedAtUtc, CancellationToken ct = default);
     Task<IReadOnlyList<Submission>> QueryAsync(SubmissionQuery query, CancellationToken ct = default);
     Task<SubmissionTotals> GetTotalsAsync(DateTime? fromUtc, DateTime? toUtcExclusive, CancellationToken ct = default);
     Task<IReadOnlyList<DeviceStat>> GetDeviceStatsAsync(DateTime? fromUtc, DateTime? toUtcExclusive, CancellationToken ct = default);
@@ -127,6 +142,10 @@ public interface ISubmissionService
 {
     Task<SubmissionOutcome> SubmitAsync(int deviceId, int quantity, Guid submissionGuid, DateTime submittedAtUtc, CancellationToken ct = default);
     Task<bool> MarkDoneAsync(long submissionId, CancellationToken ct = default);
+    /// <summary>Accept (Done) or Reject the given entries; Pending ones only. Returns how many changed.</summary>
+    Task<int> ProcessAsync(IReadOnlyCollection<long> ids, SubmissionStatus status, CancellationToken ct = default);
+    /// <summary>Accept or Reject every Pending entry of a trade up to <paramref name="upToSequence"/> (see <see cref="ISubmissionRepository.ProcessTradeAsync"/>).</summary>
+    Task<int> ProcessTradeAsync(int? tradeId, long upToSequence, SubmissionStatus status, CancellationToken ct = default);
     Task RecordRejectionAsync(int deviceId, string text, string reason, CancellationToken ct = default);
 }
 
@@ -142,6 +161,46 @@ public interface IOperatorService
     Task AssignDeviceAsync(int operatorId, int? deviceId, CancellationToken ct = default);
 }
 
+// ---------------------------------------------------------------- Trades
+
+public sealed record TradeTotals(
+    int Entries, long Quantity,
+    int PendingCount, long PendingQuantity,
+    int AcceptedCount, long AcceptedQuantity,
+    int RejectedCount, long RejectedQuantity)
+{
+    public static readonly TradeTotals Empty = new(0, 0, 0, 0, 0, 0, 0, 0);
+}
+
+public sealed record TradeSummary(Trade Trade, TradeTotals Totals);
+
+/// <summary>The trade form: a name and the values of the custom fields, keyed by field label.</summary>
+public sealed record TradeInput(string? Name, IReadOnlyDictionary<string, string?> Values);
+
+/// <summary>
+/// Trades: created as Draft, then Started (only one Running at a time) and Ended by the administrator. Every change is
+/// audited. Shared by the desktop application and the central server.
+/// </summary>
+public interface ITradeService
+{
+    Task<IReadOnlyList<TradeSummary>> GetAllAsync(CancellationToken ct = default);
+    Task<Trade?> GetAsync(int id, CancellationToken ct = default);
+    Task<Trade?> GetRunningAsync(CancellationToken ct = default);
+    Task<Trade> CreateAsync(TradeInput input, string user, CancellationToken ct = default);
+    /// <summary>Changes the name and field values (Draft or Running trades).</summary>
+    Task<Trade> UpdateAsync(int id, TradeInput input, string user, CancellationToken ct = default);
+    /// <summary>Deletes a Draft trade (it never had entries).</summary>
+    Task DeleteAsync(int id, string user, CancellationToken ct = default);
+    /// <summary>Starts a Draft trade. Refused while another trade is Running.</summary>
+    Task<Trade> StartAsync(int id, string user, CancellationToken ct = default);
+    /// <summary>Ends a Running trade. Never blocked by Pending entries (they can be accepted later).</summary>
+    Task<Trade> CloseAsync(int id, string user, CancellationToken ct = default);
+    /// <summary>Totals of one trade; null = entries recorded before trades existed.</summary>
+    Task<TradeTotals> GetTotalsAsync(int? tradeId, CancellationToken ct = default);
+    /// <summary>Raised after a trade is created, changed, started, ended or deleted.</summary>
+    event Action<Trade>? Changed;
+}
+
 public enum ReportType
 {
     OperatorWise,
@@ -150,9 +209,14 @@ public enum ReportType
     DateWise,
     PendingVsProcessed,
     DailySummary,
+    /// <summary>One row per trade with its field values and totals.</summary>
+    TradeWise,
 }
 
-public sealed record ReportRequest(ReportType Type, DateOnly From, DateOnly To, int? OperatorId = null, int? DeviceId = null, string? Location = null);
+/// <param name="TradeId">Only entries of this trade (the period is then ignored).</param>
+/// <param name="WithoutTrade">Only entries recorded before trades existed (the period still applies).</param>
+public sealed record ReportRequest(ReportType Type, DateOnly From, DateOnly To, int? OperatorId = null, int? DeviceId = null, string? Location = null,
+    int? TradeId = null, bool WithoutTrade = false);
 
 public sealed record ReportResult(string Title, IReadOnlyList<string> Columns, IReadOnlyList<object?[]> Rows, string Notes);
 

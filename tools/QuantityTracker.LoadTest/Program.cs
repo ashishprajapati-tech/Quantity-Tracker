@@ -43,6 +43,10 @@ if (!health.IsSimulation && !opt.AllowProduction) throw new Exception("Refusing 
 // sessions left by an earlier run would (correctly) block the logins: release them as an administrator would
 foreach (var leftover in await admin.SessionsAsync(activeOnly: true)) await admin.RevokeSessionAsync(leftover.Id);
 await admin.ResetMetricsAsync();
+// entries are refused while no trade is running: use the running trade, or create and start one as an administrator would
+var runningTrade = (await admin.TradesAsync()).FirstOrDefault(t => t.Status == "Running")
+    ?? await admin.StartTradeAsync((await admin.CreateTradeAsync(new SaveTradeRequest($"Load test {DateTime.Now:yyyy-MM-dd HH:mm}", null))).Id);
+Console.WriteLine($"Trade: #{runningTrade.Id} {runningTrade.Name}");
 var startSequence = health.LastSequence;
 
 var seen = new ConcurrentDictionary<Guid, long>();          // requestId → dashboard receipt timestamp

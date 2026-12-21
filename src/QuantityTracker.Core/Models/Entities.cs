@@ -101,6 +101,8 @@ public class Submission
     public int? RoomId { get; set; }
     /// <summary>Operator session that submitted it (web).</summary>
     public Guid? SessionId { get; set; }
+    /// <summary>The trade that was running when the entry was committed. Null only for entries recorded before trades existed.</summary>
+    public int? TradeId { get; set; }
 }
 
 public class DeviceEvent

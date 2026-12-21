@@ -103,10 +103,11 @@ Input from a device that is not Matched is **never recorded**. The operator-faci
 | Don't clear the buffer on database failure | The buffer is restored with the original text, GUID and timestamp. |
 | No duplicates on retry | `SubmissionGuid` is unique in the database, and `CreateAsync` is idempotent: a retry after "commit succeeded but the caller saw an error" returns the existing row. |
 | Persist before confirming in the UI | `SubmissionCreated` is raised only after the commit. |
-| Serialized writes | `DbWriteQueue` has one writer task. Every write (submissions, Done, registrations, settings, events, backup) goes through it in FIFO order. Reads use separate contexts (WAL). |
+| Serialized writes | `DbWriteQueue` has one writer task. Every write (submissions, Accept / Reject, trades, registrations, settings, events, backup) goes through it in FIFO order. Reads use separate contexts (WAL). |
 | UTC storage | All timestamps are stored in UTC through a value converter, and displayed in local time. |
 | Historical attribution | `Submission` stores the operator ID plus name, code, room, logical device ID and hub/port **snapshots**. `DeviceAssignment` keeps the full assignment history. |
-| Done keeps history | Done sets `Status`, `ProcessedAtUtc` and `ProcessedBy`. It is idempotent (double-click safe) and never deletes. |
+| Accept / Reject keep history | Accept sets `Status = Done` (shown as "Accepted"), Reject sets `Status = Rejected`; both record `ProcessedAtUtc` and `ProcessedBy` and change only *Pending* rows, so they are idempotent (double-click safe) and never delete. Batches (selected, all) are one transaction with one `AuditLog` row. *Accept all* takes an `upToSequence` so entries that arrive after the click are never included. |
+| Trades | `Trades` table (Draft → Running → Closed). A unique filtered index `UX_Trades_OneRunning` (`Status = 'Running'`) makes "one running trade" a database rule. `SubmissionRepository.CreateAsync` reads the running trade inside the insert transaction: none running → `SubmissionRejectedException`, the entry is discarded and reported (notice + device event); otherwise `Submission.TradeId` is set. Ending a trade never touches its entries. Custom fields are defined in settings (`TradeFields`, JSON) and their values are stored on the trade as a JSON snapshot (label, type, value). |
 | Crash safety | SQLite WAL + `synchronous=FULL`; `busy_timeout`. Backups use the SQLite online-backup API, run in the write queue. A restore is staged and applied at the next start, before the database is opened. |
 
 ## Simulation mode

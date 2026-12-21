@@ -19,6 +19,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         _dataDir = Path.Combine(Path.GetTempPath(), "qt-browser-" + Guid.NewGuid().ToString("N"));
         Server = new RealServerProcess(_dataDir);
         await Server.StartAsync();
+        await Server.StartTradeAsync();
         Playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         var headed = Environment.GetEnvironmentVariable("QT_HEADED") == "1";
         Browser = await Playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = "msedge", Headless = !headed });
@@ -312,7 +313,7 @@ public class OperatorPageTests(BrowserFixture fx) : IClassFixture<BrowserFixture
 
 public class AdminConsoleTests(BrowserFixture fx) : IClassFixture<BrowserFixture>
 {
-    // Scenarios 13/14 in a real browser: live queue in FCFS order, Done, KPIs
+    // Scenarios 13/14 in a real browser: live queue in FCFS order, Accept, KPIs
     [Fact]
     public async Task Live_queue_shows_entries_in_server_sequence_order_and_done_removes_them()
     {
@@ -333,22 +334,22 @@ public class AdminConsoleTests(BrowserFixture fx) : IClassFixture<BrowserFixture
         var admin = await ApiClient.AdminAsync(fx.Server);
         var pending = await admin.GetAsync<QueueSnapshotDto>("/api/admin/queue");
         await Assertions.Expect(rows).ToHaveCountAsync(pending.Items.Count, new() { Timeout = 10000 });
-        var shown = (await page.Locator("#queue-body tr td:first-child").AllInnerTextsAsync()).Select(long.Parse).ToList();
+        var shown = (await page.Locator("#queue-body tr td.seq").AllInnerTextsAsync()).Select(long.Parse).ToList();
         Assert.Equal(pending.Items.Select(i => i.Sequence), shown);
         Assert.Equal(shown.Order(), shown);
         Assert.True(receipts.Select(r => r.Sequence).All(shown.Contains));
-        Assert.Matches(@"^\d{2}:\d{2}:\d{2}$", await page.Locator("#queue-body tr:first-child td:nth-child(7)").InnerTextAsync());
+        Assert.Matches(@"^\d{2}:\d{2}:\d{2}$", await page.Locator("#queue-body tr:first-child td:nth-child(8)").InnerTextAsync());
 
-        // Done on the first (oldest) row
+        // Accept on the first (oldest) row
         var first = shown[0];
         await page.Locator("#queue-body tr:first-child button.done").ClickAsync();
         await Assertions.Expect(rows).ToHaveCountAsync(pending.Items.Count - 1);
-        Assert.DoesNotContain(first.ToString(), await page.Locator("#queue-body tr td:first-child").AllInnerTextsAsync());
+        Assert.DoesNotContain(first.ToString(), await page.Locator("#queue-body tr td.seq").AllInnerTextsAsync());
         var after = await admin.GetAsync<PagedResult<QueueItemDto>>($"/api/admin/submissions?before={first + 1}&take=1");
         var done = after.Items.Single(i => i.Sequence == first);
-        Assert.Equal("Done", done.Status);
+        Assert.Equal("Accepted", done.Status);
         Assert.Equal("admin", done.ProcessedBy);
-        await Assertions.Expect(page.Locator("#k-processed")).Not.ToHaveTextAsync("0", new() { Timeout = 5000 });
+        await Assertions.Expect(page.Locator("#k-accepted")).Not.ToHaveTextAsync("0", new() { Timeout = 5000 });
 
         // history tab and CSV link
         await page.Locator("#tabs button[data-tab=history]").ClickAsync();

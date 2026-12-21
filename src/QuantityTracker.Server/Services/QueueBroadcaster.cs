@@ -39,7 +39,8 @@ public sealed class QueueBroadcaster : BackgroundService
     public event Action<string, object>? Sent;
 
     public void Committed(QueueItemDto item) => _channel.Writer.TryWrite((HubEvents.SubmissionCommitted, item));
-    public void Processed(SubmissionProcessedDto item) => _channel.Writer.TryWrite((HubEvents.SubmissionProcessed, item));
+    public void Processed(SubmissionsProcessedDto batch) => _channel.Writer.TryWrite((HubEvents.SubmissionsProcessed, batch));
+    public void Trade(TradeDto trade) => _channel.Writer.TryWrite((HubEvents.TradeChanged, trade));
     public void Presence(PresenceChangedDto item) => _channel.Writer.TryWrite((HubEvents.PresenceChanged, item));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

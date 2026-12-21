@@ -687,6 +687,9 @@ namespace QuantityTracker.Infrastructure.Data.Migrations
                     b.Property<DateTime>("SubmittedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("TradeId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("UsbLocationSnapshot")
                         .HasMaxLength(400)
                         .HasColumnType("TEXT");
@@ -710,6 +713,8 @@ namespace QuantityTracker.Infrastructure.Data.Migrations
                     b.HasIndex("Status", "FcfsSequence");
 
                     b.HasIndex("Status", "SubmittedAtUtc");
+
+                    b.HasIndex("TradeId", "Status", "FcfsSequence");
 
                     b.ToTable("Submissions", (string)null);
                 });
@@ -755,6 +760,58 @@ namespace QuantityTracker.Infrastructure.Data.Migrations
                     b.HasIndex("SubmissionId");
 
                     b.ToTable("SubmissionAuditEvents", (string)null);
+                });
+
+            modelBuilder.Entity("QuantityTracker.Core.Models.Trade", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClosedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FieldsJson")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StartedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Status" }, "UX_Trades_OneRunning")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Running'");
+
+                    b.ToTable("Trades", (string)null);
                 });
 
             modelBuilder.Entity("QuantityTracker.Core.Models.AdminSession", b =>
@@ -845,6 +902,11 @@ namespace QuantityTracker.Infrastructure.Data.Migrations
                     b.HasOne("QuantityTracker.Core.Models.Room", null)
                         .WithMany()
                         .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("QuantityTracker.Core.Models.Trade", null)
+                        .WithMany()
+                        .HasForeignKey("TradeId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618

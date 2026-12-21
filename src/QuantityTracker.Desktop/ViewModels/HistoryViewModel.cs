@@ -20,11 +20,15 @@ public sealed partial class HistoryViewModel : PageViewModel
     private readonly CsvExporter _csv;
     private readonly AppPaths _paths;
     private readonly RuntimeContext _context;
+    private readonly ITradeService _trades;
     private bool _loaded;
 
     public HistoryViewModel(ISubmissionRepository submissions, ISubmissionService service, IOperatorService operators, IDeviceRepository devices,
-        ISettingsService settings, CsvExporter csv, AppPaths paths, RuntimeContext context, AppEvents events)
+        ISettingsService settings, CsvExporter csv, AppPaths paths, RuntimeContext context, AppEvents events, ITradeService trades)
     {
+        _trades = trades;
+        _rejectEnabled = settings.Current.RejectEnabled;
+        settings.Changed += s => Ui.Post(() => RejectEnabled = s.RejectEnabled);
         _submissions = submissions;
         _service = service;
         _operators = operators;
@@ -33,9 +37,15 @@ public sealed partial class HistoryViewModel : PageViewModel
         _csv = csv;
         _paths = paths;
         _context = context;
-        Filter = new FilterBarViewModel(showStatus: true, showSearch: true);
+        Filter = new FilterBarViewModel(showStatus: true, showSearch: true, showTrade: true);
         Filter.Changed += () => _ = RunAsync(ReloadAsync);
-        events.SubmissionProcessed += id => Ui.Post(() => Rows.FirstOrDefault(r => r.Id == id)?.MarkDoneLocally(_context.UserName));
+        events.SubmissionsProcessed += (ids, status) => Ui.Post(() =>
+        {
+            var set = ids.ToHashSet();
+            foreach (var r in Rows.Where(r => set.Contains(r.Id))) r.MarkProcessedLocally(status, _context.UserName);
+            UpdateCaption();
+        });
+        trades.Changed += t => Ui.Post(() => _ = Filter.LoadTradesAsync(_trades));
     }
 
     public override string Title => "History";
@@ -46,6 +56,7 @@ public sealed partial class HistoryViewModel : PageViewModel
     public int? PendingOperatorFilter { get; set; }
 
     [ObservableProperty] private bool _canLoadMore;
+    [ObservableProperty] private bool _rejectEnabled;
     [ObservableProperty] private string _caption = "";
 
     public override async Task OnNavigatedToAsync()
@@ -55,6 +66,7 @@ public sealed partial class HistoryViewModel : PageViewModel
             await Filter.LoadOptionsAsync(_operators, _devices);
             _loaded = true;
         }
+        await Filter.LoadTradesAsync(_trades);
         if (PendingOperatorFilter is int op)
         {
             await Filter.LoadOptionsAsync(_operators, _devices);
@@ -68,20 +80,26 @@ public sealed partial class HistoryViewModel : PageViewModel
     {
         var rows = await _submissions.QueryAsync(Filter.ToQuery(take: PageSize));
         Rows.Clear();
-        foreach (var s in rows) Rows.Add(new SubmissionRowViewModel(s));
+        foreach (var s in rows) Rows.Add(Row(s));
         CanLoadMore = rows.Count == PageSize;
         UpdateCaption();
     }
 
+    private SubmissionRowViewModel Row(Core.Models.Submission s) =>
+        new(s) { Trade = s.TradeId is int t ? Filter.TradeLabels.GetValueOrDefault(t, $"#{t}") : "—" };
+
+    private long Qty(Core.Models.SubmissionStatus status) => Rows.Where(r => r.Model.Status == status).Sum(r => (long)r.Quantity);
+
     private void UpdateCaption() =>
-        Caption = $"{Rows.Count:N0} entries shown · quantity {Rows.Sum(r => (long)r.Quantity):N0} (pending {Rows.Where(r => r.IsPending).Sum(r => (long)r.Quantity):N0}, done {Rows.Where(r => !r.IsPending).Sum(r => (long)r.Quantity):N0})";
+        Caption = $"{Rows.Count:N0} entries shown · quantity {Rows.Sum(r => (long)r.Quantity):N0} (pending {Qty(Core.Models.SubmissionStatus.Pending):N0}, " +
+                  $"accepted {Qty(Core.Models.SubmissionStatus.Done):N0}, rejected {Qty(Core.Models.SubmissionStatus.Rejected):N0})";
 
     [RelayCommand]
     private Task LoadMore() => RunAsync(async () =>
     {
         var last = Rows.LastOrDefault()?.Id;
         var rows = await _submissions.QueryAsync(Filter.ToQuery(take: PageSize) with { BeforeId = last });
-        foreach (var s in rows) Rows.Add(new SubmissionRowViewModel(s));
+        foreach (var s in rows) Rows.Add(Row(s));
         CanLoadMore = rows.Count == PageSize;
         UpdateCaption();
     });
@@ -94,20 +112,26 @@ public sealed partial class HistoryViewModel : PageViewModel
     {
         var all = await _submissions.QueryAsync(Filter.ToQuery(take: 1_000_000));
         var dir = _settings.Current.CsvExportDirectory ?? _paths.ExportDir;
-        var path = await _csv.WriteSubmissionsAsync(dir, all, _context.IsSimulation);
+        var path = await _csv.WriteSubmissionsAsync(dir, all, _context.IsSimulation, Filter.TradeLabels);
         StatusMessage = $"Exported {all.Count:N0} rows to {path}";
         Ui.SelectFile(path);
     });
 
     [RelayCommand]
-    private async Task MarkDone(SubmissionRowViewModel? row)
+    private Task Accept(SubmissionRowViewModel? row) => Process(row, Core.Models.SubmissionStatus.Done);
+
+    [RelayCommand]
+    private Task Reject(SubmissionRowViewModel? row) => Process(row, Core.Models.SubmissionStatus.Rejected);
+
+    private async Task Process(SubmissionRowViewModel? row, Core.Models.SubmissionStatus status)
     {
         if (row is null || !row.IsPending || row.IsBusy) return;
+        if (status == Core.Models.SubmissionStatus.Rejected && !Ui.Confirm($"Reject entry #{row.Id} ({row.Operator}, quantity {row.Quantity:N0})?")) return;
         row.IsBusy = true;
         await RunAsync(async () =>
         {
-            await _service.MarkDoneAsync(row.Id);
-            row.MarkDoneLocally(_context.UserName);
+            await _service.ProcessAsync([row.Id], status);
+            row.MarkProcessedLocally(status, _context.UserName);
             UpdateCaption();
         });
         row.IsBusy = false;

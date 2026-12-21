@@ -140,6 +140,7 @@ public partial class App : Application
         s.AddSingleton<ISettingsService, SettingsService>();
         s.AddSingleton<IOperatorService, OperatorService>();
         s.AddSingleton<IReportingService, ReportingService>();
+        s.AddSingleton<ITradeService, TradeService>();
         s.AddSingleton<CsvExporter>();
         s.AddSingleton<BackupService>();
         s.AddSingleton<RetentionService>();
@@ -166,6 +167,7 @@ public partial class App : Application
 
         // UI
         s.AddSingleton<DashboardViewModel>();
+        s.AddSingleton<TradesViewModel>();
         s.AddSingleton<NetworkDashboardViewModel>();
         s.AddSingleton<DevicesViewModel>();
         s.AddSingleton<HistoryViewModel>();
