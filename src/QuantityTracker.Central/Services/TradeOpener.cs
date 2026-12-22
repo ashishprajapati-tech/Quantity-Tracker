@@ -9,9 +9,12 @@ namespace QuantityTracker.Central.Services;
 /// Opens a trade group's next trade: names it from the group's naming rule in the group's home time zone, and moves in
 /// rooms that were waiting to join (AC13). Called inside the caller's transaction (group creation now, Submit in WP07).
 /// </summary>
+/// <summary>The trade just opened, and the rooms that moved into its group (with the group each came from).</summary>
+public sealed record OpenResult(CentralTrade Trade, IReadOnlyList<(int RoomId, int? FromGroupId)> MovedRooms);
+
 public sealed class TradeOpener(CentralDbContext db, AuditService audit)
 {
-    public async Task<CentralTrade> OpenNextAsync(TradeGroup group, DateTime nowUtc, CancellationToken ct = default)
+    public async Task<OpenResult> OpenNextAsync(TradeGroup group, DateTime nowUtc, CancellationToken ct = default)
     {
         var naming = TradeNames.Parse(group.NamingJson);
         var zone = TimeZones.Find(group.HomeTimeZoneId);
@@ -34,8 +37,8 @@ public sealed class TradeOpener(CentralDbContext db, AuditService audit)
         };
         db.Trades.Add(trade);
 
-        await ApplyPendingMovesAsync(group, nowUtc, ct);
-        return trade;
+        var moved = await ApplyPendingMovesAsync(group, nowUtc, ct);
+        return new OpenResult(trade, moved);
     }
 
     /// <summary>Same rule as the desktop app (<see cref="TradeNames.NextIndex"/>), but the day is the group's home day.</summary>
@@ -46,10 +49,11 @@ public sealed class TradeOpener(CentralDbContext db, AuditService audit)
         return last.NameIndex + 1;
     }
 
-    private async Task ApplyPendingMovesAsync(TradeGroup group, DateTime nowUtc, CancellationToken ct)
+    private async Task<IReadOnlyList<(int RoomId, int? FromGroupId)>> ApplyPendingMovesAsync(TradeGroup group, DateTime nowUtc, CancellationToken ct)
     {
         var moves = await db.PendingRoomMoves.Where(m => m.TargetTradeGroupId == group.Id).ToListAsync(ct);
-        if (moves.Count == 0) return;
+        if (moves.Count == 0) return [];
+        var result = new List<(int, int?)>();
 
         var roomIds = moves.Select(m => m.RoomId).ToList();
         var current = await db.TradeGroupRooms.Where(r => roomIds.Contains(r.RoomId) && r.ToUtc == null).ToListAsync(ct);
@@ -61,11 +65,13 @@ public sealed class TradeOpener(CentralDbContext db, AuditService audit)
         foreach (var move in moves)
         {
             var from = current.FirstOrDefault(c => c.RoomId == move.RoomId)?.TradeGroupId;
+            result.Add((move.RoomId, from));
             db.TradeGroupRooms.Add(new TradeGroupRoom { TradeGroupId = group.Id, RoomId = move.RoomId, FromUtc = nowUtc });
             db.PendingRoomMoves.Remove(move);
             audit.Add(move.RequestedBy, null, "room.joined-group", $"room:{move.RoomId}",
                 new { tradeGroupId = from }, new { tradeGroupId = group.Id }, regions.GetValueOrDefault(move.RoomId));
         }
+        return result;
     }
 }
 

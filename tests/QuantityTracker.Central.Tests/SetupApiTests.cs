@@ -231,7 +231,7 @@ public class SetupApiTests(PostgresFixture pg)
             var next = await sp.GetRequiredService<TradeOpener>().OpenNextAsync(group, w.Host.Clock.GetUtcNow().UtcDateTime);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
-            Assert.Equal("T-261221-02", next.Name);
+            Assert.Equal("T-261221-02", next.Trade.Name);
         });
 
         room = (await g.GetAsync<List<RoomView>>("/api/rooms")).Single(r => r.Id == w.Mumbai1.Id);

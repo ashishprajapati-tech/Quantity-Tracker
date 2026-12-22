@@ -18,6 +18,8 @@ public static class LiveHubNames
     // Server → dashboard
     public const string EntryEvent = "entry";
     public const string RoomStatusEvent = "room-status";
+    public const string TradeEvent = "trade";
+    public const string RoomsEvent = "rooms";
 }
 
 /// <summary>
@@ -28,7 +30,8 @@ public sealed record LiveEntry(
     int TradeGroupId, long TradeId, long Sequence, int Quantity, DateTime ArrivedAtUtc, bool Late, bool Other,
     Guid? EntryId, int? RoomId, int? StationId, string? NumpadId, string? OperatorName, DateTime? TypedAtUtc);
 
-public sealed record LiveRoom(int RoomId, string Name, int RegionId, bool InScope, bool Online, int Pending);
+/// <param name="Stations">Active station PCs in the room. An offline room with stations blocks Submit (US07 AC01).</param>
+public sealed record LiveRoom(int RoomId, string Name, int RegionId, bool InScope, bool Online, int Pending, int Stations);
 
 public sealed record LiveTrade(long Id, string Name, DateTime OpenedAtUtc);
 
@@ -40,3 +43,12 @@ public sealed record LiveSnapshot(
     IReadOnlyList<LiveRoom> Rooms, IReadOnlyList<LiveEntry> Entries, LiveTotals OtherRooms);
 
 public sealed record RoomStatus(int TradeGroupId, int RoomId, bool Online, int Pending);
+
+/// <summary>A trade was submitted: what was accepted, and the trade that opened in its place (US06 AC03).</summary>
+public sealed record SubmittedTrade(long Id, string Name, DateTime OpenedAtUtc, DateTime SubmittedAtUtc, string SubmittedBy,
+    int Count, long Quantity, string? OverrideReason);
+
+public sealed record TradeChanged(int TradeGroupId, SubmittedTrade Submitted, LiveTrade OpenTrade, long LastSequence);
+
+/// <summary>The rooms of a trade group changed (a room moved in or out when a trade opened). Watchers re-read the snapshot.</summary>
+public sealed record RoomsChanged(int TradeGroupId, IReadOnlyList<int> RoomIds);

@@ -178,7 +178,7 @@ public class StationAndLiveTests(PostgresFixture pg)
 
         var racing = LiveClients.Entry(8, typed: Now(w));
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => station.SendAsync(racing, racing)));
-        Assert.Single(results.SelectMany(r => r).Where(a => a.Status == EntryAckStatus.Accepted));
+        Assert.Single(results.SelectMany(r => r), a => a.Status == EntryAckStatus.Accepted);
         Assert.Single(results.SelectMany(r => r).Select(a => a.Sequence).Distinct());
         Assert.Equal(2, await w.Host.WithDbAsync(db => db.Entries.CountAsync()));
     }

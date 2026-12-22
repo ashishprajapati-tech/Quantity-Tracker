@@ -11,6 +11,7 @@ using QuantityTracker.DeviceInput;
 using QuantityTracker.Desktop.Services;
 using QuantityTracker.Desktop.ViewModels;
 using QuantityTracker.Infrastructure;
+using QuantityTracker.Infrastructure.Central;
 using QuantityTracker.Infrastructure.Data;
 using QuantityTracker.Infrastructure.Repositories;
 using QuantityTracker.Infrastructure.Services;
@@ -103,6 +104,15 @@ public partial class App : Application
                     "Quantity Control Center", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
+            try
+            {
+                _services.GetRequiredService<CentralSyncService>().Start();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Station sync could not start; entries are still recorded and wait in the outbox");
+            }
+
             var retention = _services.GetRequiredService<RetentionService>();
             _ = retention.ApplyAsync();
             _retentionTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
@@ -147,6 +157,14 @@ public partial class App : Application
         s.AddSingleton<BackupService>();
         s.AddSingleton<RetentionService>();
 
+        // Multi-site (QTC-CR-003): station registration and the outbox sync. A PC that is not registered works on its own.
+        s.AddSingleton<ISecretProtector, DpapiSecretProtector>();
+        s.AddSingleton(sp => new StationConfigStore(
+            System.IO.Path.Combine(Paths.DataDir, IsSimulation ? "station.simulation.json" : "station.json"), sp.GetRequiredService<ISecretProtector>()));
+        s.AddSingleton<IStationMode>(sp => sp.GetRequiredService<StationConfigStore>());
+        s.AddSingleton<QuantityTracker.StationSync.IOutboxStore, SqliteOutboxStore>();
+        s.AddSingleton<CentralSyncService>();
+
         // Input
         if (IsSimulation)
         {
@@ -178,6 +196,7 @@ public partial class App : Application
         s.AddSingleton<DeviceConfigViewModel>();
         s.AddSingleton<DiagnosticsViewModel>();
         s.AddSingleton<SettingsViewModel>();
+        s.AddSingleton<CentralViewModel>();
         if (IsSimulation) s.AddSingleton<SimulationViewModel>();
         s.AddSingleton<MainViewModel>();
 
@@ -212,6 +231,7 @@ public partial class App : Application
             {
                 var pipeline = _services.GetRequiredService<InputPipeline>();
                 Task.Run(() => pipeline.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(8));
+                Task.Run(() => _services.GetRequiredService<CentralSyncService>().StopAsync()).Wait(TimeSpan.FromSeconds(5));
                 Task.Run(() => _services.GetRequiredService<DbWriteQueue>().DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(10));
             }
             catch (Exception ex)

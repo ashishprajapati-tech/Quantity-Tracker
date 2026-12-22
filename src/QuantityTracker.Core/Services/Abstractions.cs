@@ -17,6 +17,18 @@ public sealed class SystemClock : IClock
 /// <param name="UserName">Windows user recorded as ProcessedBy / in the audit log.</param>
 public sealed record RuntimeContext(bool IsSimulation, string UserName);
 
+/// <summary>Whether this PC is registered as a station of the central server. New entries then go into the outbox.</summary>
+public interface IStationMode
+{
+    bool IsStation { get; }
+}
+
+/// <summary>A PC that is not a station (the default, and in tests).</summary>
+public sealed class StandaloneMode : IStationMode
+{
+    public bool IsStation => false;
+}
+
 // ---------------------------------------------------------------- Settings
 
 public sealed record AppSettings

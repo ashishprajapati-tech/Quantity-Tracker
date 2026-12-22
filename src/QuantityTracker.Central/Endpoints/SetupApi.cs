@@ -47,6 +47,9 @@ public static class SetupApi
         api.MapPost("/trade-groups", async (HttpContext h, SetupService s, TradeGroupInput i, CancellationToken ct) =>
             Created("trade-groups", await s.CreateTradeGroupAsync(Actor.From(h), i, ct), g => g.Id));
 
+        api.MapPost("/trade-groups/{id:int}/submit", (HttpContext h, SubmitService s, int id, SubmitInput i, CancellationToken ct) =>
+            s.SubmitAsync(Actor.From(h), id, i, ct));
+
         api.MapGet("/users", (HttpContext h, SetupService s, CancellationToken ct) => s.ListUsersAsync(Actor.From(h), ct));
         api.MapPost("/users", async (HttpContext h, SetupService s, UserInput i, CancellationToken ct) =>
             Created("users", await s.CreateUserAsync(Actor.From(h), i, ct), u => u.Id));
@@ -77,6 +80,12 @@ public sealed class ErrorMapping(RequestDelegate next)
         try
         {
             await next(http);
+        }
+        catch (SubmitBlockedException e) when (!http.Response.HasStarted)
+        {
+            http.Response.Clear();
+            await Results.Problem(detail: e.Message, statusCode: 409, title: "Submit blocked",
+                extensions: new Dictionary<string, object?> { ["blockedRooms"] = e.Rooms }).ExecuteAsync(http);
         }
         catch (Exception e) when (Map(e) is { } status && !http.Response.HasStarted)
         {

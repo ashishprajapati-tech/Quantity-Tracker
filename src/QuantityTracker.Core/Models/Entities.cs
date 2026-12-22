@@ -96,6 +96,27 @@ public class Submission
     public long FcfsSequence { get; set; }
     /// <summary>The trade that was open when the entry was committed. Null only for entries recorded before trades existed.</summary>
     public int? TradeId { get; set; }
+
+    /// <summary>
+    /// Multi-site sync (QTC-CR-003). Null: not for the central server (the PC was not registered as a station when the
+    /// entry was typed). Otherwise the entry is in this PC's outbox until the server has it.
+    /// </summary>
+    public CentralSyncState? CentralState { get; set; }
+    /// <summary>The server's arrival order for this entry, once synced.</summary>
+    public long? CentralSequence { get; set; }
+    /// <summary>The server flagged it Late: typed before the trade it landed in was opened.</summary>
+    public bool CentralLate { get; set; }
+    public string? CentralError { get; set; }
+}
+
+public enum CentralSyncState
+{
+    /// <summary>Saved here, not yet confirmed by the server.</summary>
+    Waiting = 1,
+    /// <summary>The server has it.</summary>
+    Synced = 2,
+    /// <summary>The server refused it for good (see <see cref="Submission.CentralError"/>).</summary>
+    Rejected = 3,
 }
 
 public class DeviceEvent

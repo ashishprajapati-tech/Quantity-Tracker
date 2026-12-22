@@ -20,6 +20,7 @@ builder.Services.AddScoped<TradeOpener>();
 builder.Services.AddScoped<SetupService>();
 builder.Services.AddScoped<StationService>();
 builder.Services.AddScoped<EntryIngest>();
+builder.Services.AddScoped<SubmitService>();
 builder.Services.AddSingleton<WatchRegistry>();
 builder.Services.AddSingleton<StationPresence>();
 builder.Services.AddSingleton<LiveBroadcaster>();

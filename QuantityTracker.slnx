@@ -8,6 +8,7 @@
     </Project>
     <Project Path="src/QuantityTracker.DeviceInput/QuantityTracker.DeviceInput.csproj" />
     <Project Path="src/QuantityTracker.Infrastructure/QuantityTracker.Infrastructure.csproj" />
+    <Project Path="src/QuantityTracker.StationSync/QuantityTracker.StationSync.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/QuantityTracker.Central.Tests/QuantityTracker.Central.Tests.csproj" />

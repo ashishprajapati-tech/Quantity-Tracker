@@ -108,6 +108,17 @@ public sealed class LiveBroadcaster(IHubContext<LiveHub> hub, WatchRegistry watc
         }
     }
 
+    public Task PublishTradeAsync(TradeChanged change) => SendToAllAsync(change.TradeGroupId, LiveHubNames.TradeEvent, change);
+
+    public Task PublishRoomsAsync(int tradeGroupId, IReadOnlyList<int> roomIds) =>
+        SendToAllAsync(tradeGroupId, LiveHubNames.RoomsEvent, new RoomsChanged(tradeGroupId, roomIds));
+
+    private async Task SendToAllAsync(int tradeGroupId, string method, object payload)
+    {
+        var groups = watchers.KeysFor(tradeGroupId).Select(k => ViewScope.Group(tradeGroupId, k)).ToList();
+        if (groups.Count > 0) await hub.Clients.Groups(groups).SendAsync(method, payload);
+    }
+
     public async Task PublishRoomStatusAsync(int tradeGroupId, int roomId)
     {
         var (online, pending) = presence.Room(roomId);

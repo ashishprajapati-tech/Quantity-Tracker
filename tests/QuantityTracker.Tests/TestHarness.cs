@@ -37,6 +37,8 @@ public sealed class TestHarness : IAsyncDisposable
     public RuntimeContext Context { get; } = new(true, "tester");
     /// <summary>The clock every service uses; tests move it to cross midnight.</summary>
     public TestClock Clock { get; private set; } = new();
+    /// <summary>Turn on to make this PC a station of the central server: new entries then go into the outbox.</summary>
+    public TestStationMode Station { get; private set; } = new();
 
     private TestHarness(string path) => DatabasePath = path;
 
@@ -70,7 +72,7 @@ public sealed class TestHarness : IAsyncDisposable
         if (settings is not null) await s.SaveAsync(settings);
         Settings = s;
         Devices = new DeviceRepository(Factory, Queue, clock);
-        RealSubmissions = new SubmissionRepository(Factory, Queue, Settings, clock);
+        RealSubmissions = new SubmissionRepository(Factory, Queue, Settings, clock, Station);
         Submissions = wrap is null ? RealSubmissions : wrap(RealSubmissions);
         Operators = new OperatorService(Factory, Queue, Events, Context, clock);
         Buffers = new InputBufferManager(Settings);
@@ -153,6 +155,11 @@ public sealed class FailingSubmissionRepository(ISubmissionRepository inner) : I
 }
 
 /// <summary>System time plus an adjustable offset (to test the daily reset of trade names).</summary>
+public sealed class TestStationMode : IStationMode
+{
+    public bool IsStation { get; set; }
+}
+
 public sealed class TestClock : IClock
 {
     public TimeSpan Offset { get; set; }

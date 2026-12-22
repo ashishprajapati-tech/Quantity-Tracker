@@ -28,7 +28,9 @@ public sealed partial class MainViewModel : ObservableObject
         Pages.Add(sp.GetRequiredService<DevicesViewModel>());
         Pages.Add(sp.GetRequiredService<DeviceConfigViewModel>());
         Pages.Add(sp.GetRequiredService<DiagnosticsViewModel>());
+        Pages.Add(sp.GetRequiredService<CentralViewModel>());
         Pages.Add(sp.GetRequiredService<SettingsViewModel>());
+        Central = sp.GetRequiredService<CentralViewModel>();
         if (App.IsSimulation) Pages.Add(sp.GetRequiredService<SimulationViewModel>());
 
         _isNavCollapsed = settings.Current.NavCollapsed;
@@ -48,6 +50,8 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public ObservableCollection<PageViewModel> Pages { get; } = [];
+    /// <summary>Link to the central server, shown in the top bar while this PC is a station.</summary>
+    public CentralViewModel Central { get; }
     public bool IsSimulation => App.IsSimulation;
     public string ModeBanner => "SIMULATION MODE – virtual numpads, separate database. Nothing here affects production data.";
     public string WindowTitle => App.IsSimulation ? "Quantity Control Center – SIMULATION" : "Quantity Control Center";

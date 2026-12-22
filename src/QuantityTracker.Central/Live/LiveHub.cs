@@ -102,10 +102,13 @@ public sealed class LiveHub(
             other = new LiveTotals(others.Count, others.Sum(e => (long)e.Quantity));
         }
 
+        var memberIds = members.Select(m => m.Id).ToList();
+        var stations = await db.Stations.AsNoTracking().Where(s => memberIds.Contains(s.RoomId) && s.Status == StationStatus.Active)
+            .GroupBy(s => s.RoomId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count);
         var rooms = members.Select(m =>
         {
             var (online, pending) = presence.Room(m.Id);
-            return new LiveRoom(m.Id, m.Name, m.RegionId, inScope.Contains(m.Id), online, pending);
+            return new LiveRoom(m.Id, m.Name, m.RegionId, inScope.Contains(m.Id), online, pending, stations.GetValueOrDefault(m.Id));
         }).ToList();
 
         return new LiveSnapshot(group.Id, group.Name, group.HomeTimeZoneId, Access.CanControlGroup(actor, group), open, lastSequence,

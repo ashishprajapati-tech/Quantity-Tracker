@@ -1,0 +1,77 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:QuantityTracker.Desktop.ViewModels">
+
+    <DataTemplate DataType="{x:Type vm:CentralViewModel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+                <TextBlock Text="Multi-site" Style="{StaticResource PageTitle}" Margin="0,0,0,12" />
+
+                <!-- Link status -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding IsRegistered, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Central server" Style="{StaticResource SectionTitle}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                            <Ellipse Width="11" Height="11" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource Danger}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Online}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource Success}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding StatusText}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding ClockText}" TextWrapping="Wrap" Margin="0,8,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ClockAlert}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding RegistrationText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        <Button Content="Stop syncing this PC…" Command="{Binding ForgetCommand}" Style="{StaticResource SecondaryButton}"
+                                HorizontalAlignment="Left" Margin="0,12,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Registration -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding IsRegistered, Converter={StaticResource InverseBoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Register this PC as a station" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="{Binding RegistrationText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="Ask your region admin for a registration code for this room. A code works once, within 30 minutes."
+                                   Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                        <TextBlock Text="Server address" Style="{StaticResource FieldLabel}" />
+                        <TextBox Text="{Binding ServerUrl, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Text="Registration code" Style="{StaticResource FieldLabel}" />
+                        <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" Width="200" HorizontalAlignment="Left"
+                                 FontFamily="{StaticResource NumberFont}" FontSize="16" CharacterCasing="Upper" />
+                        <TextBlock Text="PC name" Style="{StaticResource FieldLabel}" />
+                        <TextBox Text="{Binding PcName, UpdateSourceTrigger=PropertyChanged}" Width="260" HorizontalAlignment="Left" />
+                        <Button Content="Register" Command="{Binding RegisterCommand}" Style="{StaticResource PrimaryButton}"
+                                HorizontalAlignment="Left" Margin="0,14,0,0" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="How it works" Style="{StaticResource SectionTitle}" />
+                        <TextBlock TextWrapping="Wrap" Style="{StaticResource Muted}"
+                                   Text="Every entry is saved on this PC first, with the time it was typed. While the central server can be reached, entries are sent at once; when it cannot, recording carries on and the waiting entries are sent in typing order when the line returns. An entry is never counted twice, even if it is sent twice. The central server decides the official order and which trade each entry belongs to." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DataTemplate>
+</ResourceDictionary>
