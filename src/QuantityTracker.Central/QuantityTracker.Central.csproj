@@ -2,7 +2,7 @@
 
   <!--
     Central server for multi-site sync (QTC-CR-003): one source of truth for regions, rooms, trade groups, users,
-    trades and entries. Runs locally against PostgreSQL in Docker (deploy/local) and later on GCP Cloud Run.
+    trades and entries. Runs locally against PostgreSQL in Docker (deploy/local) and on AWS: EC2 + RDS (deploy/aws, DEC-034).
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

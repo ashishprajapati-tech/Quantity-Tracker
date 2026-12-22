@@ -1,0 +1,12 @@
+# Keep the Docker build context small: only sources are needed to build the central server image.
+**/bin
+**/obj
+.git
+artifacts
+installer
+docs
+tests
+tools
+build
+**/*.user
+**/.vs

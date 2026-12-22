@@ -7,3 +7,6 @@ TestResults/
 *.db
 *.db-shm
 *.db-wal
+
+# Server deployment: per-server settings, never committed
+deploy/aws/.env

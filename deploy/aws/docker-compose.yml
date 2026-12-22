@@ -1,0 +1,50 @@
+# Production on one EC2 instance (QTC-CR-003 WP01, AWS). See deploy/aws/README.md.
+#   sudo /opt/qtc/app/deploy/aws/fetch-secrets.sh            # writes /opt/qtc/qtc.env from Parameter Store
+#   sudo docker compose -f deploy/aws/docker-compose.yml up -d --build
+# Run exactly ONE copy of the qtc service: it keeps who is online and who is watching in memory.
+services:
+  qtc:
+    build:
+      context: ../..
+      dockerfile: deploy/aws/Dockerfile
+    image: qtc-central:latest
+    container_name: qtc-central
+    restart: unless-stopped
+    env_file: /opt/qtc/qtc.env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__MigrateOnStartup: "true"
+    expose:
+      - "8080"
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /qtc/central
+        awslogs-create-group: "true"
+
+  caddy:
+    image: caddy:2
+    container_name: qtc-caddy
+    restart: unless-stopped
+    depends_on: [qtc]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      QTC_DOMAIN: ${QTC_DOMAIN:?Set QTC_DOMAIN, for example qtc.newjaisa.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /qtc/caddy
+        awslogs-create-group: "true"
+
+volumes:
+  caddy-data:
+  caddy-config:
