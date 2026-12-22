@@ -33,6 +33,10 @@ public sealed record AppSettings
     public bool AutoStart { get; init; }
     /// <summary>Same model, different serial in a UsbPort-bound registration's port: restore mapping automatically.</summary>
     public bool AutoAcceptSamePortReplacement { get; init; } = true;
+    /// <summary>How new trades are named.</summary>
+    public TradeNaming TradeNaming { get; init; } = new();
+    /// <summary>The side menu is collapsed to icons.</summary>
+    public bool NavCollapsed { get; init; }
 }
 
 public interface ISettingsService
@@ -75,6 +79,12 @@ public sealed record SubmissionQuery
     public string? Search { get; init; }
     public long? BeforeId { get; init; }
     public int Take { get; init; } = 1000;
+    /// <summary>Only entries of this trade.</summary>
+    public int? TradeId { get; init; }
+    /// <summary>Only entries recorded before trades existed (no trade). Ignored when <see cref="TradeId"/> is set.</summary>
+    public bool WithoutTrade { get; init; }
+    /// <summary>Only entries of these trades (trade report export).</summary>
+    public IReadOnlyCollection<int>? TradeIds { get; init; }
 }
 
 public sealed record SubmissionTotals(
@@ -86,9 +96,9 @@ public sealed record DeviceStat(int DeviceId, int Count, long Quantity);
 
 public interface ISubmissionRepository
 {
-    /// <summary>Idempotent on SubmissionGuid. Snapshots operator/device/location inside the same transaction.</summary>
+    /// <summary>Idempotent on SubmissionGuid. Snapshots operator/device/location inside the same transaction.
+    /// The entry is recorded in the open trade (one is opened if none exists).</summary>
     Task<CreateSubmissionResult> CreateAsync(NewSubmission submission, CancellationToken ct = default);
-    Task<bool> MarkDoneAsync(long id, string user, DateTime processedAtUtc, CancellationToken ct = default);
     Task<IReadOnlyList<Submission>> QueryAsync(SubmissionQuery query, CancellationToken ct = default);
     Task<SubmissionTotals> GetTotalsAsync(DateTime? fromUtc, DateTime? toUtcExclusive, CancellationToken ct = default);
     Task<IReadOnlyList<DeviceStat>> GetDeviceStatsAsync(DateTime? fromUtc, DateTime? toUtcExclusive, CancellationToken ct = default);
@@ -126,7 +136,6 @@ public sealed record SubmissionOutcome(SubmissionOutcomeKind Kind, Submission? S
 public interface ISubmissionService
 {
     Task<SubmissionOutcome> SubmitAsync(int deviceId, int quantity, Guid submissionGuid, DateTime submittedAtUtc, CancellationToken ct = default);
-    Task<bool> MarkDoneAsync(long submissionId, CancellationToken ct = default);
     Task RecordRejectionAsync(int deviceId, string text, string reason, CancellationToken ct = default);
 }
 
@@ -140,6 +149,62 @@ public interface IOperatorService
     Task SetActiveAsync(int id, bool active, CancellationToken ct = default);
     /// <summary>Assigns (or with null, unassigns) a device. Any previous holder of either side is unassigned and history is recorded.</summary>
     Task AssignDeviceAsync(int operatorId, int? deviceId, CancellationToken ct = default);
+}
+
+// ---------------------------------------------------------------- Trades
+
+public sealed record TradeTotals(int Entries, long Quantity)
+{
+    public static readonly TradeTotals Empty = new(0, 0);
+}
+
+public sealed record TradeSummary(Trade Trade, TradeTotals Totals);
+
+/// <summary>One operator's (numpad's) share of a trade.</summary>
+public sealed record OperatorTradeTotal(int? OperatorId, string Operator, string Device, int Entries, long Quantity);
+
+/// <summary>The trade that was submitted and the trade that was opened in its place (same transaction).</summary>
+public sealed record SubmitResult(Trade Submitted, Trade Opened, TradeTotals Totals);
+
+/// <summary>Trade report filters. Dates are local and apply to the submit time; the open trade counts as today.</summary>
+public sealed record TradeQuery
+{
+    public DateOnly? From { get; init; }
+    public DateOnly? To { get; init; }
+    /// <summary>Part of the trade name, or a trade number.</summary>
+    public string? Name { get; init; }
+    /// <summary>Only trades with entries of this operator; totals then count only those entries.</summary>
+    public int? OperatorId { get; init; }
+    /// <summary>Only trades with entries from this numpad; totals then count only those entries.</summary>
+    public int? DeviceId { get; init; }
+    public string? SubmittedBy { get; init; }
+    public int Take { get; init; } = 2000;
+}
+
+/// <summary>
+/// Trades: exactly one is open and receives every numpad entry. Submit accepts its entries, records the time and user,
+/// and opens the next trade (named from Settings → Trade naming), all in one transaction. Every change is audited.
+/// </summary>
+public interface ITradeService
+{
+    /// <summary>The open trade; one is opened (and named) when there is none.</summary>
+    Task<Trade> GetOpenAsync(CancellationToken ct = default);
+    Task<Trade?> GetAsync(int id, CancellationToken ct = default);
+    /// <summary>The most recently submitted trade, if any.</summary>
+    Task<Trade?> GetLastSubmittedAsync(CancellationToken ct = default);
+    /// <summary>
+    /// Submits trade <paramref name="tradeId"/> if it is still the open trade. Returns null when it is not (a second click
+    /// after the first already submitted it). Refused when the trade has no entries.
+    /// </summary>
+    Task<SubmitResult?> SubmitAsync(int tradeId, string user, CancellationToken ct = default);
+    Task<TradeTotals> GetTotalsAsync(int tradeId, CancellationToken ct = default);
+    Task<IReadOnlyList<OperatorTradeTotal>> GetOperatorTotalsAsync(int tradeId, CancellationToken ct = default);
+    /// <summary>Trades for the report, newest first, with totals (narrowed to the operator/numpad filter when set).</summary>
+    Task<IReadOnlyList<TradeSummary>> QueryAsync(TradeQuery query, CancellationToken ct = default);
+    /// <summary>Everyone who has submitted a trade (report filter).</summary>
+    Task<IReadOnlyList<string>> GetSubmittersAsync(CancellationToken ct = default);
+    /// <summary>Raised after a trade is opened or submitted.</summary>
+    event Action<Trade>? Changed;
 }
 
 public enum ReportType

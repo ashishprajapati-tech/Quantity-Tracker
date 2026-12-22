@@ -71,7 +71,7 @@ public sealed class BackupService(AppPaths paths, AppDbContextFactory factory, D
     }
 }
 
-/// <summary>Purges processed (Done) submissions and old device events past the configured retention period.</summary>
+/// <summary>Purges processed (accepted or rejected) submissions and old device events past the configured retention period.</summary>
 public sealed class RetentionService(DbWriteQueue queue, ISettingsService settings, IClock clock, ILogger<RetentionService> logger)
 {
     public async Task<int> ApplyAsync(CancellationToken ct = default)
@@ -81,7 +81,7 @@ public sealed class RetentionService(DbWriteQueue queue, ISettingsService settin
         var cutoff = clock.UtcNow.AddDays(-days);
         var removed = await queue.EnqueueAsync(async (db, c) =>
         {
-            var n = await db.Submissions.Where(s => s.Status == SubmissionStatus.Done && s.SubmittedAtUtc < cutoff).ExecuteDeleteAsync(c);
+            var n = await db.Submissions.Where(s => s.Status != SubmissionStatus.Pending && s.SubmittedAtUtc < cutoff).ExecuteDeleteAsync(c);
             await db.DeviceEvents.Where(e => e.TimestampUtc < cutoff).ExecuteDeleteAsync(c);
             return n;
         }, ct);

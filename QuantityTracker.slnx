@@ -1,21 +1,13 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/QuantityTracker.Client/QuantityTracker.Client.csproj" />
-    <Project Path="src/QuantityTracker.Contracts/QuantityTracker.Contracts.csproj" />
     <Project Path="src/QuantityTracker.Core/QuantityTracker.Core.csproj" />
     <Project Path="src/QuantityTracker.Desktop/QuantityTracker.Desktop.csproj">
       <Platform Project="x64" />
     </Project>
     <Project Path="src/QuantityTracker.DeviceInput/QuantityTracker.DeviceInput.csproj" />
     <Project Path="src/QuantityTracker.Infrastructure/QuantityTracker.Infrastructure.csproj" />
-    <Project Path="src/QuantityTracker.Server/QuantityTracker.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/QuantityTracker.BrowserTests/QuantityTracker.BrowserTests.csproj" />
-    <Project Path="tests/QuantityTracker.Server.Tests/QuantityTracker.Server.Tests.csproj" />
     <Project Path="tests/QuantityTracker.Tests/QuantityTracker.Tests.csproj" />
-  </Folder>
-  <Folder Name="/tools/">
-    <Project Path="tools/QuantityTracker.LoadTest/QuantityTracker.LoadTest.csproj" />
   </Folder>
 </Solution>

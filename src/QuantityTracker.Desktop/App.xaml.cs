@@ -82,6 +82,8 @@ public partial class App : Application
             var settings = _services.GetRequiredService<ISettingsService>();
             await settings.LoadAsync();
             ThemeService.Apply(settings.Current.Theme);
+            // A trade is always open: make sure one exists before the first entry or the Live trade screen needs it.
+            await _services.GetRequiredService<ITradeService>().GetOpenAsync();
 
             if (IsSimulation)
             {
@@ -140,6 +142,7 @@ public partial class App : Application
         s.AddSingleton<ISettingsService, SettingsService>();
         s.AddSingleton<IOperatorService, OperatorService>();
         s.AddSingleton<IReportingService, ReportingService>();
+        s.AddSingleton<ITradeService, TradeService>();
         s.AddSingleton<CsvExporter>();
         s.AddSingleton<BackupService>();
         s.AddSingleton<RetentionService>();
@@ -166,7 +169,8 @@ public partial class App : Application
 
         // UI
         s.AddSingleton<DashboardViewModel>();
-        s.AddSingleton<NetworkDashboardViewModel>();
+        s.AddSingleton<TradesViewModel>();
+        s.AddSingleton<StatsViewModel>();
         s.AddSingleton<DevicesViewModel>();
         s.AddSingleton<HistoryViewModel>();
         s.AddSingleton<OperatorsViewModel>();

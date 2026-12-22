@@ -20,16 +20,18 @@ public sealed partial class MainViewModel : ObservableObject
         _pipeline = pipeline;
         _settings = settings;
         Pages.Add(sp.GetRequiredService<DashboardViewModel>());
-        Pages.Add(sp.GetRequiredService<NetworkDashboardViewModel>());
-        Pages.Add(sp.GetRequiredService<DevicesViewModel>());
+        Pages.Add(sp.GetRequiredService<StatsViewModel>());
+        Pages.Add(sp.GetRequiredService<TradesViewModel>());
         Pages.Add(sp.GetRequiredService<HistoryViewModel>());
-        Pages.Add(sp.GetRequiredService<OperatorsViewModel>());
         Pages.Add(sp.GetRequiredService<ReportsViewModel>());
+        Pages.Add(sp.GetRequiredService<OperatorsViewModel>());
+        Pages.Add(sp.GetRequiredService<DevicesViewModel>());
         Pages.Add(sp.GetRequiredService<DeviceConfigViewModel>());
         Pages.Add(sp.GetRequiredService<DiagnosticsViewModel>());
         Pages.Add(sp.GetRequiredService<SettingsViewModel>());
         if (App.IsSimulation) Pages.Add(sp.GetRequiredService<SimulationViewModel>());
 
+        _isNavCollapsed = settings.Current.NavCollapsed;
         Sounds.Enabled = settings.Current.SoundsEnabled;
         settings.Changed += s => Ui.Post(() => Sounds.Enabled = s.SoundsEnabled);
         events.DevicesChanged += () => Ui.Post(UpdateCaptureStatus);
@@ -54,6 +56,17 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _now = "";
     [ObservableProperty] private string _captureStatus = "";
     [ObservableProperty] private bool _captureHealthy;
+
+    /// <summary>The side menu shows only icons when collapsed. Remembered between runs.</summary>
+    [ObservableProperty] private bool _isNavCollapsed;
+
+    [RelayCommand]
+    private async Task ToggleNav()
+    {
+        IsNavCollapsed = !IsNavCollapsed;
+        try { await _settings.SaveAsync(_settings.Current with { NavCollapsed = IsNavCollapsed }); }
+        catch (Exception ex) { Log.Warning(ex, "Saving the side menu state failed"); }
+    }
 
     partial void OnSelectedPageChanged(PageViewModel? value)
     {

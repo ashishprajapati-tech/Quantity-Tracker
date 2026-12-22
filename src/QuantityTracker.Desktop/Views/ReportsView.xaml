@@ -6,7 +6,7 @@
         <DockPanel>
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                 <TextBlock Text="Reports" Style="{StaticResource PageTitle}" />
-                <TextBlock Text="Submitted quantity = processed (Done) + pending. The period filter uses submission time." Style="{StaticResource Muted}" />
+                <TextBlock Text="Total = accepted + rejected + pending. Choose a trade to report on that trade (the dates are then ignored), or leave 'All trades' to report on a period." Style="{StaticResource Muted}" TextWrapping="Wrap" />
             </StackPanel>
             <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,4,12,12" Margin="0,0,0,12">
                 <StackPanel>

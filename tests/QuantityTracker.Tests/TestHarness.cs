@@ -32,8 +32,11 @@ public sealed class TestHarness : IAsyncDisposable
     public DeviceMappingService Mapping { get; private set; } = null!;
     public InputPipeline Pipeline { get; private set; } = null!;
     public ReportingService Reporting { get; private set; } = null!;
+    public TradeService Trades { get; private set; } = null!;
     public List<InputNotice> Notices { get; } = [];
     public RuntimeContext Context { get; } = new(true, "tester");
+    /// <summary>The clock every service uses; tests move it to cross midnight.</summary>
+    public TestClock Clock { get; private set; } = new();
 
     private TestHarness(string path) => DatabasePath = path;
 
@@ -46,6 +49,14 @@ public sealed class TestHarness : IAsyncDisposable
         return h;
     }
 
+    /// <summary>Submits the open trade (as the Submit button does) after every typed entry is recorded.</summary>
+    public async Task<SubmitResult> SubmitOpenTradeAsync(string user = "tester")
+    {
+        await SettleAsync();
+        var open = await Trades.GetOpenAsync();
+        return await Trades.SubmitAsync(open.Id, user) ?? throw new InvalidOperationException("The open trade was not submitted.");
+    }
+
     private async Task StartAsync(Func<ISubmissionRepository, ISubmissionRepository>? wrap, SimulatedKeyboardSource source, AppSettings? settings)
     {
         Factory = new AppDbContextFactory(DatabasePath);
@@ -53,21 +64,22 @@ public sealed class TestHarness : IAsyncDisposable
         Queue = new DbWriteQueue(Factory, NullLogger<DbWriteQueue>.Instance);
         Events = new AppEvents();
         Events.Notice += n => { lock (Notices) Notices.Add(n); };
-        var clock = new SystemClock();
+        var clock = Clock;
         var s = new SettingsService(Factory, Queue, Events);
         await s.LoadAsync();
         if (settings is not null) await s.SaveAsync(settings);
         Settings = s;
         Devices = new DeviceRepository(Factory, Queue, clock);
-        RealSubmissions = new SubmissionRepository(Factory, Queue, clock);
+        RealSubmissions = new SubmissionRepository(Factory, Queue, Settings, clock);
         Submissions = wrap is null ? RealSubmissions : wrap(RealSubmissions);
         Operators = new OperatorService(Factory, Queue, Events, Context, clock);
         Buffers = new InputBufferManager(Settings);
-        SubmissionService = new SubmissionService(Submissions, Devices, Events, Context, clock, NullLogger<SubmissionService>.Instance);
+        SubmissionService = new SubmissionService(Submissions, Devices, Events, Context, NullLogger<SubmissionService>.Instance);
         Source = source;
         Mapping = new DeviceMappingService(Devices, Source, Settings, Events, Context, clock, NullLogger<DeviceMappingService>.Instance);
         Pipeline = new InputPipeline(Source, Mapping, Buffers, SubmissionService, Events, NullLogger<InputPipeline>.Instance);
         Reporting = new ReportingService(Factory);
+        Trades = new TradeService(Factory, Queue, Settings, Events, clock, NullLogger<TradeService>.Instance);
         await Pipeline.StartAsync();
     }
 
@@ -135,8 +147,14 @@ public sealed class FailingSubmissionRepository(ISubmissionRepository inner) : I
         return r;
     }
 
-    public Task<bool> MarkDoneAsync(long id, string user, DateTime at, CancellationToken ct = default) => inner.MarkDoneAsync(id, user, at, ct);
     public Task<IReadOnlyList<Submission>> QueryAsync(SubmissionQuery q, CancellationToken ct = default) => inner.QueryAsync(q, ct);
     public Task<SubmissionTotals> GetTotalsAsync(DateTime? f, DateTime? t, CancellationToken ct = default) => inner.GetTotalsAsync(f, t, ct);
     public Task<IReadOnlyList<DeviceStat>> GetDeviceStatsAsync(DateTime? f, DateTime? t, CancellationToken ct = default) => inner.GetDeviceStatsAsync(f, t, ct);
+}
+
+/// <summary>System time plus an adjustable offset (to test the daily reset of trade names).</summary>
+public sealed class TestClock : IClock
+{
+    public TimeSpan Offset { get; set; }
+    public DateTime UtcNow => DateTime.UtcNow + Offset;
 }

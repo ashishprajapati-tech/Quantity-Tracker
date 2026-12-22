@@ -26,26 +26,49 @@ public sealed class CsvExporter
 
     public Task<string> WriteReportAsync(string directory, ReportRequest request, ReportResult report, bool simulation, CancellationToken ct = default)
     {
-        var name = $"{(simulation ? "SIMULATION_" : "")}{request.Type}_{request.From:yyyyMMdd}-{request.To:yyyyMMdd}_{DateTime.Now:yyyyMMdd-HHmmss}.csv";
+        var scope = $"{request.From:yyyyMMdd}-{request.To:yyyyMMdd}";
+        var name = $"{(simulation ? "SIMULATION_" : "")}{request.Type}_{scope}_{DateTime.Now:yyyyMMdd-HHmmss}.csv";
         return WriteAsync(Path.Combine(directory, name), report.Columns, report.Rows, ct);
     }
 
-    public Task<string> WriteSubmissionsAsync(string directory, IEnumerable<Submission> submissions, bool simulation, CancellationToken ct = default)
+    /// <param name="tradeNames">Trade id → name, for the Trade column.</param>
+    public Task<string> WriteSubmissionsAsync(string directory, IEnumerable<Submission> submissions, bool simulation, IReadOnlyDictionary<int, string>? tradeNames = null, CancellationToken ct = default)
     {
-        string[] cols = ["Serial No", "Operator", "Employee Code", "Room / Location", "Device ID", "Hub / Port", "Quantity", "Date", "Time", "Status", "Processed At", "Processed By", "USB Location Path", "Source", "Submission GUID"];
+        string[] cols = ["Serial No", "Operator", "Employee Code", "Room / Location", "Device ID", "Hub / Port", "Quantity", "Date", "Time", "Status", "Accepted At", "Accepted By", "USB Location Path", "Source", "Submission GUID", "Trade ID", "Trade"];
         var rows = submissions.Select(s =>
         {
             var local = s.SubmittedAtUtc.ToLocalTime();
             return new object?[]
             {
                 s.Id, s.OperatorNameSnapshot, s.OperatorCodeSnapshot, s.LocationSnapshot, s.LogicalDeviceIdSnapshot, s.HubPortSnapshot, s.Quantity,
-                local.ToString("yyyy-MM-dd"), local.ToString("HH:mm:ss"), s.Status == SubmissionStatus.Done ? "Done" : "Pending",
-                s.ProcessedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"), s.ProcessedBy, s.UsbLocationSnapshot, s.Source, s.SubmissionGuid,
+                local.ToString("yyyy-MM-dd"), local.ToString("HH:mm:ss.ffffff", CultureInfo.InvariantCulture), SubmissionStatusText.Display(s.Status),
+                s.ProcessedAtUtc is { } p ? LocalPrecise(p) : null, s.ProcessedBy, s.UsbLocationSnapshot, s.Source, s.SubmissionGuid,
+                s.TradeId, s.TradeId is int t ? tradeNames?.GetValueOrDefault(t) : null,
             };
         });
         var name = $"{(simulation ? "SIMULATION_" : "")}History_{DateTime.Now:yyyyMMdd-HHmmss}.csv";
         return WriteAsync(Path.Combine(directory, name), cols, rows, ct);
     }
+
+    /// <summary>One row per trade, every time to the microsecond.</summary>
+    public Task<string> WriteTradesAsync(string directory, IEnumerable<TradeSummary> trades, bool simulation, CancellationToken ct = default)
+    {
+        string[] cols = ["Trade ID", "Trade", "Status", "Opened At", "Submitted At", "Submitted By", "Entries", "Quantity"];
+        var rows = trades.Select(t => new object?[]
+        {
+            t.Trade.Id, t.Trade.Name, t.Trade.Status == TradeStatus.Open ? "Open" : "Submitted",
+            LocalPrecise(t.Trade.OpenedAtUtc), t.Trade.SubmittedAtUtc is { } s ? LocalPrecise(s) : null, t.Trade.SubmittedBy,
+            t.Totals.Entries, t.Totals.Quantity,
+        });
+        var name = $"{(simulation ? "SIMULATION_" : "")}Trades_{DateTime.Now:yyyyMMdd-HHmmss}.csv";
+        return WriteAsync(Path.Combine(directory, name), cols, rows, ct);
+    }
+
+    /// <summary>Date and time format of record times: to the microsecond (6 decimal places of the second).</summary>
+    public const string PreciseFormat = "yyyy-MM-dd HH:mm:ss.ffffff";
+
+    /// <summary>A stored UTC time as local time, to the microsecond.</summary>
+    public static string LocalPrecise(DateTime utc) => utc.ToLocalTime().ToString(PreciseFormat, CultureInfo.InvariantCulture);
 
     private static string Format(object? v) => v switch
     {

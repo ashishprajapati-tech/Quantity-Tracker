@@ -1,7 +1,6 @@
 # Architecture
 
-> This document covers the desktop / USB-numpad mode. The central server for phones, tablets and PCs (FCFS server,
-> sessions, web UI, desktop Network page) is described in [NETWORK_ARCHITECTURE.md](NETWORK_ARCHITECTURE.md).
+> The app is desktop only. The network mode (central server and web UI) was removed in version 1.2.
 
 ## Layers
 
@@ -103,10 +102,12 @@ Input from a device that is not Matched is **never recorded**. The operator-faci
 | Don't clear the buffer on database failure | The buffer is restored with the original text, GUID and timestamp. |
 | No duplicates on retry | `SubmissionGuid` is unique in the database, and `CreateAsync` is idempotent: a retry after "commit succeeded but the caller saw an error" returns the existing row. |
 | Persist before confirming in the UI | `SubmissionCreated` is raised only after the commit. |
-| Serialized writes | `DbWriteQueue` has one writer task. Every write (submissions, Done, registrations, settings, events, backup) goes through it in FIFO order. Reads use separate contexts (WAL). |
+| Serialized writes | `DbWriteQueue` has one writer task. Every write (submissions, trade submit, registrations, settings, events, backup) goes through it in FIFO order. Reads use separate contexts (WAL). |
 | UTC storage | All timestamps are stored in UTC through a value converter, and displayed in local time. |
 | Historical attribution | `Submission` stores the operator ID plus name, code, room, logical device ID and hub/port **snapshots**. `DeviceAssignment` keeps the full assignment history. |
-| Done keeps history | Done sets `Status`, `ProcessedAtUtc` and `ProcessedBy`. It is idempotent (double-click safe) and never deletes. |
+| Submit keeps history | Submit sets the trade's *Pending* entries to `Status = Done` (shown as "Accepted") with `ProcessedAtUtc` / `ProcessedBy` and a `SubmissionAuditEvent` each. Nothing is deleted. `Rejected` exists only in records from older versions. |
+| Trades | `Trades` table: `Open` → `Submitted`. A unique filtered index `UX_Trades_OneOpen` (`Status = 'Open'`) makes "one open trade" a database rule. `SubmissionRepository.CreateAsync` gets the open trade inside the insert transaction (`TradeLifecycle.GetOrOpenAsync` opens one if there is none) and sets `Submission.TradeId`. `TradeService.SubmitAsync` runs in one write transaction: refuse if the trade is not open (returns null: a double click) or has no entries, set `SubmittedAtUtc` / `SubmittedBy`, accept its entries, write an `AuditLog` row, open the next trade. Entries are serialized with Submit by the write queue, so each belongs to exactly one trade. |
+| Trade names | `TradeNames` (Core) formats a name from Settings → Trade naming (`TradeNaming`, JSON): a pattern with `{n}` / `{n:d}` and date tokens, or a fixed list (then repeat with `-2`, `-3` or continue with `Trade N`). Each trade stores its position (`NameIndex`) and a hash of the rule (`NamingKey`). The next position is the last trade's + 1, or 0 when the rule changed or the daily reset applies. |
 | Crash safety | SQLite WAL + `synchronous=FULL`; `busy_timeout`. Backups use the SQLite online-backup API, run in the write queue. A restore is staged and applied at the next start, before the database is opened. |
 
 ## Simulation mode

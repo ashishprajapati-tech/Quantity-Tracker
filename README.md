@@ -1,6 +1,6 @@
 # Quantity Control Center: multi-USB numpad quantity tracking
 
-A native Windows desktop application (WPF, .NET 10). 12–15 operators share one PC, and each has a dedicated USB numeric keypad. Every keystroke is attributed to the physical numpad that produced it. An operator types a quantity and presses **Enter**, and the application records the quantity against that operator with a timestamp and the status **Pending**. A supervisor processes the queue on a live dashboard by pressing **Done**.
+A native Windows desktop application (WPF, .NET 10). 12–15 operators share one PC, and each has a dedicated USB numeric keypad. Every keystroke is attributed to the physical numpad that produced it. An operator types a quantity and presses **Enter**, and the application records the quantity against that operator in the open **trade**, with a timestamp and the status **Pending**. A trade is always open. The person running the trade watches the live screen and presses one big **Submit** button to end it: its entries become **Accepted**, the submit time (to the microsecond, 6 decimal places) and the Windows user are recorded, and the next trade opens automatically.
 
 It runs on Windows only: there is no browser, Electron or web view. Input is captured with the Win32 **Raw Input** API, so the app keeps recording while it is in the background, and it identifies each keypad by its physical USB port (or its serial number, when the device has one).
 
@@ -10,33 +10,36 @@ It runs on Windows only: there is no browser, Electron or web view. Input is cap
 
 More screenshots are in [docs/screenshots](docs/screenshots). They were captured from the real application running in Simulation mode.
 
-### New: network multi-operator mode (phones, tablets, PCs)
+### The trade flow (version 1.2)
 
-Operators can also work **without a dedicated USB numpad on the PC**: they log in from a phone, tablet or PC browser (with a
-USB/Bluetooth/OTG numpad or the on-screen keyboard) to a central server on the plant LAN. That server is the single
-authority for the **first-come-first-served order**.
+- **A trade is always open.** Nobody creates or starts trades. When the app starts, and every time a trade is submitted, a new
+  trade opens and every numpad entry goes to it.
+- **The Live trade screen** (first page) has three columns:
+  - left: the total quantity of each operator / numpad active in this trade;
+  - middle: the live queue of entries (read-only);
+  - right: the trade's total and one big **Submit** button.
+- **Submit** needs no confirmation. It is disabled while the trade has no entries. In one database transaction it:
+  1. accepts every entry of the trade;
+  2. records the submit time to the microsecond and the Windows user;
+  3. opens the next trade.
 
-| Component | What it is |
-|---|---|
-| **QuantityTracker.Server** (Windows service) | ASP.NET Core + SQLite (WAL) + SignalR over HTTPS. Group-committed FCFS sequence numbers, idempotent submissions, strict single session per operator, PIN administration, audit, backups, health checks. |
-| **Operator page** `https://<server>:5443/` | Room ID + Operator Number + PIN. Then a large quantity field: type, **Enter** (or numpad Enter), confirmation with the FCFS number. Unconfirmed entries are kept on the device and re-sent safely. |
-| **Admin console** `https://<server>:5443/admin/` | Live queue in FCFS order with **Done**, KPIs, history, filters and CSV. Operators, rooms, PINs, sessions (force logout), login attempts, settings, admin users, audit, health and latency. |
-| **Desktop app → Network page** | The existing app as an admin client of the server: live queue, Done, KPIs, history and CSV, logged-in operators, PIN reset. The USB-numpad pages are unchanged. |
+  A second click does nothing. An entry that arrives during the submit goes to the next trade.
+- **Trade names** come from **Settings → Trade naming**:
+  - a pattern with a counter, for example `T-{yy}{MM}{dd}-{n:2}` gives `T-261221-01`, `T-261221-02`;
+  - or a fixed list of names used in order. When the list runs out it either starts again with a number (`Lot A-2`) or
+    continues with `Trade 6`, `Trade 7`.
 
-Documents:
-- [docs/NETWORK_ARCHITECTURE.md](docs/NETWORK_ARCHITECTURE.md): design, FCFS rule, sessions, security.
-- [docs/HOSTING_GUIDE.md](docs/HOSTING_GUIDE.md): server, Windows and Android setup, firewall, certificates, health, backup, recovery.
-- [docs/ANDROID_OTG_CHECKLIST.md](docs/ANDROID_OTG_CHECKLIST.md)
-- [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md)
-- [docs/RELEASE.md](docs/RELEASE.md)
+  Both can start again every day. Every trade also has a running number (`#`). A new rule applies from the next trade.
+- **Trade report** page:
+  - every trade with its open and submit times (to the microsecond), who submitted it, entries and quantity;
+  - filters: date range, trade name or #, operator, numpad, submitted by;
+  - select a trade to see its entries;
+  - export trades or entries to CSV.
+- **Stats** page: today's figures (trades, entries, quantity, average per trade), connected numpads and the activity log.
+- The side menu collapses to icons (☰). The choice is remembered.
+- There is no Accept or Reject per entry any more. Old records keep their status; `Done` is shown as **Accepted**.
 
-Quick trial (separate simulation database: 50 operators `001`–`050`, PIN `9` + 5 digits, admin `admin` / `simulation-admin`):
-
-```powershell
-dotnet run --project src/QuantityTracker.Server -- --simulation --data-dir D:\QtTrial
-# then open https://localhost:5443/ (operator) and https://localhost:5443/admin/ (admin). Uses the ASP.NET Core development
-# certificate: run `dotnet dev-certs https --trust` once on a development PC.
-```
+The network mode (central server, web operator page and admin console) was removed in version 1.2. The app is desktop only.
 
 ---
 
@@ -54,26 +57,15 @@ src/
                                    repositories, reports, CSV export, backup/restore, retention
   QuantityTracker.DeviceInput/     Win32 interop: Raw Input listener thread, device enumeration,
                                    CfgMgr32 USB topology (location paths, parent hub, serial)
-  QuantityTracker.Desktop/         WPF app (MVVM): dashboard, history, device monitor, operators,
-                                   reports, admin device configuration, diagnostics, settings, simulation,
-                                   Network page (admin client of the central server)
-  QuantityTracker.Contracts/       network API DTOs, error codes, hub events, QueueReconciler (no dependencies)
-  QuantityTracker.Server/          central server: API, auth/sessions, FCFS coordinator, SignalR hub, Windows service,
-                                   wwwroot/ operator page + wwwroot/admin/ console
-  QuantityTracker.Client/          .NET client of the server (AdminApiClient, LiveQueueClient)
+  QuantityTracker.Desktop/         WPF app (MVVM): live trade, stats, trade report, history, reports, operators,
+                                   device monitor, admin device configuration, diagnostics, settings, simulation
 tests/
-  QuantityTracker.Tests/           xUnit: unit, pipeline integration (real SQLite), Windows interop smoke
-  QuantityTracker.Server.Tests/    xUnit: real server in-process and as a real process (FCFS, sessions, security,
-                                   dashboards, restart/kill recovery, migration, CSV, backup/restore)
-  QuantityTracker.BrowserTests/    Playwright + installed Microsoft Edge against the real server process
-tools/QuantityTracker.LoadTest/    latency/integrity measurement (docs/PERFORMANCE_REPORT.md)
-deploy/server/                     certificates, service install/upgrade, restore, uninstall (PowerShell)
-build/publish.ps1                  test + self-contained publish (+ installer, + -Server)
+  QuantityTracker.Tests/           xUnit: unit, pipeline integration (real SQLite), trades, migration, Windows interop smoke
+build/publish.ps1                  test + self-contained publish (+ installer)
 installer/QuantityTracker.iss      Inno Setup 6 installer script
 docs/ARCHITECTURE.md               design, device identity strategy, reliability rules, Raw Input limits
 docs/HARDWARE_TEST_PLAN.md         manual test checklist for the physical installation
-docs/NETWORK_ARCHITECTURE.md       network mode design · HOSTING_GUIDE.md · ANDROID_OTG_CHECKLIST.md
-docs/PERFORMANCE_REPORT.md         measured latency · RELEASE.md release, upgrade, rollback
+docs/RELEASE.md                    release, upgrade, rollback
 ```
 
 ## 2. Architecture summary
@@ -84,6 +76,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design. In short:
 - **Identification.** Each Raw Input handle is resolved through CfgMgr32 to its USB device node: location path (physical port), parent hub, VID/PID, serial number and composite interfaces. The pure `DeviceMatcher` maps physical devices to registrations. It never routes input unless exactly one registration claims a device and that registration is claimed by exactly one device. Anything ambiguous, moved or new is held as **Needs confirmation**, **Conflict** or **Unregistered**, and records nothing.
 - **Buffering.** One buffer per device, keyed by scan code, so the result is the same whether NumLock is on or off. It handles autorepeat suppression, Backspace and Esc. Validation runs on Enter.
 - **Persistence.** A single serialized writer to SQLite (WAL, `synchronous=FULL`). Each entry carries a submission GUID, so a retry can never create a duplicate. The UI confirms an entry only after the database commit. If a save fails, the value is kept and retried automatically; it is never silently dropped.
+- **Trades.** At most one trade is open (a unique filtered index guarantees it). Each entry is stamped with the open trade inside its write transaction, and Submit runs in one transaction through the same serialized writer, so every entry belongs to exactly one trade.
 - **Attribution.** Every submission stores snapshots of the operator, room, device and hub/port. Reassigning a numpad later never rewrites history.
 - **Simulation mode** (`--simulation`). Virtual numpads produce the same events and go through the same pipeline, matcher and database code, in a **separate** database.
 
@@ -159,10 +152,10 @@ Do this on the production PC, with the hubs and numpads cabled the way they will
 
 ## 5. Automated test results
 
-Command: `dotnet test tests/QuantityTracker.Tests`. Last run on the development machine (Windows 11 Pro, .NET SDK 10.0.405):
+Command: `dotnet test tests/QuantityTracker.Tests`. Last run on the development machine (Windows 11 Pro, .NET SDK 10.0.405) on 21-Dec-2026 (version 1.2.0):
 
 ```
-Passed!  - Failed: 0, Passed: 65, Skipped: 0, Total: 65
+Passed!  - Failed: 0, Passed: 79, Skipped: 0, Total: 79
 ```
 
 | Spec scenario | Test(s) |
@@ -180,8 +173,10 @@ Passed!  - Failed: 0, Passed: 65, Skipped: 0, Total: 65
 | 11 moved to a different port | `DeviceMatcherTests.Port_bound_device_moved_*`, `...Serial_bound_device_follows_*`, `...Serial_less_*`, `PipelineIntegrationTests.Port_bound_device_moved_to_another_port_is_held_until_admin_confirms`, `...Serial_bound_device_moved_to_another_port_keeps_working` |
 | 12 identical VID/PID, no serial | `DeviceMatcherTests.Identical_vid_pid_without_serial_are_distinguished_by_port`, `PipelineIntegrationTests.Identical_model_numpads_without_serials_are_attributed_correctly` |
 | 13 reassignment keeps history | `DataIntegrationTests.Operator_reassignment_keeps_historical_attribution` |
-| 14 Done keeps history | `DataIntegrationTests.Done_removes_from_pending_but_keeps_history_and_is_idempotent` |
+| 14 Submit accepts and keeps history | `DataIntegrationTests.Submit_accepts_the_entries_but_keeps_history_and_a_second_click_does_nothing` |
 | 15 totals / reports | `DataIntegrationTests.Totals_and_reports_distinguish_submitted_and_processed_quantity` |
+| trades | `TradeTests.*`: entries go to the auto-opened trade; Submit accepts every entry, records time and user, opens the next trade; empty and double Submit; pattern, list (repeat / numbers) and daily-reset naming; invalid patterns; trade report filters and CSV |
+| upgrade | `MigrationTests.Legacy_trades_are_converted_and_no_entry_is_lost` (Draft / Running / Closed trades of version 1.1) |
 | 16 restart persistence | `DataIntegrationTests.Mappings_settings_and_records_survive_restart`, `...Device_is_disconnected_after_restart_when_not_plugged_in` |
 | also covered | conflicts / duplicates, unregistered keyboards never record, device without operator, composite devices, CSV formula-injection guard, Windows Raw Input register/stop smoke test |
 
@@ -189,52 +184,12 @@ Passed!  - Failed: 0, Passed: 65, Skipped: 0, Total: 65
 
 - 15 virtual numpads seeded.
 - **Concurrent burst passed: 150 interleaved entries; expected quantity 75,159, recorded 75,159 in 150 records.**
-- Done updated the KPIs and the operator report.
 - A numpad moved to another port showed **Needs confirmation**, and its keystrokes were refused with a visible notice; the totals were unchanged.
 - Light/dark theme switching works.
 
 The published self-contained build also started in production mode and enumerated this PC's keyboards via Raw Input, all correctly *Unregistered*.
 
 > **Hardware tests have NOT been executed.** The tests above use the simulated input source and a real SQLite database. The interop smoke tests only prove that Raw Input registration and device enumeration work on a Windows PC; no physical USB numpads were attached. Run [docs/HARDWARE_TEST_PLAN.md](docs/HARDWARE_TEST_PLAN.md) on the target PC with the real hubs and numpads before going live.
-
-### Network mode tests
-
-Commands: `dotnet test tests/QuantityTracker.Server.Tests` and `dotnet test tests/QuantityTracker.BrowserTests` (needs Microsoft Edge).
-Last run on the development machine (Windows 11 Pro, .NET SDK 10.0.405). The server suite passed three consecutive times.
-
-```
-Passed!  - Failed: 0, Passed: 59, Skipped: 0, Total: 59   (QuantityTracker.Server.Tests)
-Passed!  - Failed: 0, Passed:  5, Skipped: 0, Total:  5   (QuantityTracker.BrowserTests, real Edge)
-```
-
-| Required scenario | Test(s) |
-|---|---|
-| 1 15 simultaneous operators | `SubmissionTests.Fifteen_simultaneous_operators_each_submitting_concurrently` |
-| 2 50-request bursts | `SubmissionTests.Burst_of_50_near_simultaneous_requests_gets_50_unique_contiguous_sequences` |
-| 3 two logins for one operator | `AuthAndSessionTests.Second_device_is_refused_with_the_exact_message`, `...Concurrent_logins_for_one_operator_produce_exactly_one_session`, `...Database_refuses_a_second_active_session_even_without_the_service`, browser `Second_device_is_refused_with_the_exact_message` |
-| 4 expired sessions | `AuthAndSessionTests.Stale_and_expired_sessions_end_and_free_the_operator`, `...Disabled_deactivated_revoked_and_expired_pins_cannot_log_in` |
-| 5 admin force logout | `AuthAndSessionTests.Admin_force_logout_ends_the_session_immediately_and_releases_the_operator`, `...Revocation_between_admission_and_commit_is_not_recorded` |
-| 6 duplicate request retries | `SubmissionTests.Retries_with_the_same_request_id_never_duplicate` |
-| 7 server restart during submissions | `RestartAndRecoveryTests.Graceful_restart_during_a_burst_...`, `...Killed_server_process_recovers_with_every_acknowledged_entry_and_no_duplicates` (real process killed mid-burst) |
-| 8 client disconnect after commit | `SubmissionTests.Disconnect_after_commit_then_retry_returns_the_committed_result` |
-| 9 client disconnect before commit | `SubmissionTests.Disconnect_before_commit_is_either_committed_once_or_not_at_all` |
-| 10 browser refresh with pending submission | browser `Reload_with_an_unconfirmed_entry_resends_the_same_request_and_creates_exactly_one_record` |
-| 11 correct FCFS order | `SubmissionTests.Sequence_follows_server_arrival_order_across_operators` (+ invariants checked in every submission test) |
-| 12 transaction rollback | `SubmissionTests.Failed_transaction_is_not_acknowledged_consumes_no_sequence_and_can_be_retried` |
-| 13 out-of-order WebSocket notifications | `QueueReconcilerTests.*` (shuffled, duplicated, processed-before-committed, gap repair), `DashboardTests.Reconnecting_dashboard_fetches_what_it_missed_by_sequence` |
-| 14 multiple dashboard clients | `DashboardTests.Two_dashboards_receive_every_commit_and_done_and_reconcile_to_the_database`, `DesktopClientTests.Live_queue_client_tracks_the_database_...`, browser `Live_queue_shows_entries_in_server_sequence_order_and_done_removes_them` |
-| 15 delayed requests / jitter | `SubmissionTests.Jittered_concurrent_traffic_keeps_all_invariants`, browser `Offline_entry_is_clearly_unconfirmed_and_is_delivered_once_when_the_network_returns` |
-| 16 PIN reset | `AuthAndSessionTests.Pin_reset_invalidates_the_old_pin_and_ends_sessions_and_pins_are_never_stored_or_logged` |
-| 17 room reassignment | `AuthAndSessionTests.Room_reassignment_ends_the_session_requires_the_new_room_and_keeps_history` |
-| 18 numpad Enter | browser `Enter_and_NumpadEnter_each_submit_exactly_once_and_the_field_is_cleared_and_refocused` (Enter, NumpadEnter, held Enter, NumLock-off codes, no reload) |
-| 19 identical consecutive quantities | `SubmissionTests.Consecutive_identical_quantities_create_independent_records`, browser test 18 |
-| 20 CSV accuracy | `CsvExportTests.Csv_export_matches_the_database_row_for_row_and_is_safe_to_open` |
-| also | lockout and expiry, generic login errors, CSRF, cookie attributes and CSP, role authorization, body identity ignored, validation (14 cases), migration of an existing database, backup/restore numbering, desktop client library |
-
-**Not verified with hardware:** Android devices with OTG numpads, Bluetooth numpads, and real Wi-Fi. Use [docs/ANDROID_OTG_CHECKLIST.md](docs/ANDROID_OTG_CHECKLIST.md).
-The deployment scripts were syntax-checked and their configuration-merge logic was exercised, but **`Install-Server.ps1` was not run end to end as a Windows
-service on this machine**. The server ran as a console process (including the published self-contained build), and the desktop Network page was
-verified against it through UI Automation.
 
 ## 6. Hardware test checklist
 
@@ -250,13 +205,8 @@ See [docs/HARDWARE_TEST_PLAN.md](docs/HARDWARE_TEST_PLAN.md).
 - **Bluetooth and wireless-receiver keypads** report the receiver's port. Several keypads sharing one receiver cannot be told apart. Use wired USB numpads.
 - **Partial input is discarded on disconnect.** Digits typed but not yet entered are lost if a numpad is unplugged; the device card shows this. Entered values are never lost: if a save fails, the value is retried until it is written.
 - **Data is stored per user.** The default data folder is per Windows user (`%LOCALAPPDATA%`). If several Windows accounts will run the app, set `QUANTITYTRACKER_DATA_DIR` machine-wide (e.g. `C:\ProgramData\QuantityTracker`, with Users granted modify rights).
-- **Single station (USB mode).** In USB-numpad mode, SQLite lives on one PC. Backups are manual (Settings → Back up now) unless you schedule them; copy the `Backups` folder off the PC regularly. For several stations or mobile devices, use the network mode (central server with scheduled backups).
-- **Network mode limits.**
-  - One server process and one SQLite file, with no automatic failover. Recovery is a service restart (automatic) or a restore from backup.
-  - The live pending snapshot is capped at 10,000 items.
-  - The burst latency target (p95 < 200 ms with 50 simultaneous Enters) is borderline on laptop-class hardware; see the performance report.
-  - Devices must trust the LAN CA certificate.
-- **Simple supervisor model.** The "processed by" field records the Windows user name. There is no separate login or role system inside the app, so protect admin functions with Windows account controls.
+- **Single station (USB mode).** In USB-numpad mode, SQLite lives on one PC. Backups are manual (Settings → Back up now) unless you schedule them; copy the `Backups` folder off the PC regularly. Only one PC records entries.
+- **Simple supervisor model.** The "submitted by" and "accepted by" fields record the Windows user name. There is no separate login or role system inside the app, so protect admin functions with Windows account controls.
 
 ## 8. Publishing and installer
 
@@ -271,7 +221,7 @@ See [docs/HARDWARE_TEST_PLAN.md](docs/HARDWARE_TEST_PLAN.md).
 - The publish output is **self-contained**: the target PC does not need .NET installed. ReadyToRun is enabled. Add `-SingleFile` for a single-file executable.
 - The installer installs to `Program Files\QuantityTracker` (per-machine, admin), and can create Start-menu, desktop and *Simulation mode* shortcuts. No mutable data is written under Program Files. Uninstalling removes the app and its auto-start entry but **keeps the database**.
 - Without Inno Setup, you can copy `artifacts\publish\win-x64` to the target PC and run `QuantityTracker.exe`.
-- **Upgrades:** run the new installer. The database is migrated automatically on first start; take a backup first (Settings → Back up now).
+- **Upgrades:** run the new installer. The database is migrated automatically on first start; take a backup first (Settings → Back up now). The upgrade to 1.2 cannot be undone by installing 1.1 again: restore the backup instead.
 - **Auto-start:** enable it under Settings → *Start automatically when I sign in to Windows* (per-user `HKCU\...\Run`).
 - The version is set in `Directory.Build.props`.
 - The executable and installer are unsigned. Sign them with your code-signing certificate (`signtool`) if your policy requires it.

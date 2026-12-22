@@ -8,7 +8,6 @@ public sealed class SubmissionService(
     IDeviceRepository devices,
     AppEvents events,
     RuntimeContext context,
-    IClock clock,
     ILogger<SubmissionService> logger) : ISubmissionService
 {
     public async Task<SubmissionOutcome> SubmitAsync(int deviceId, int quantity, Guid submissionGuid, DateTime submittedAtUtc, CancellationToken ct = default)
@@ -41,17 +40,6 @@ public sealed class SubmissionService(
             TryLog(deviceId, DeviceEventType.SubmissionFailed, $"Quantity {quantity} NOT saved: {ex.Message}");
             return new SubmissionOutcome(SubmissionOutcomeKind.Failed, null, ex.Message);
         }
-    }
-
-    public async Task<bool> MarkDoneAsync(long submissionId, CancellationToken ct = default)
-    {
-        var ok = await submissions.MarkDoneAsync(submissionId, context.UserName, clock.UtcNow, ct);
-        if (ok)
-        {
-            logger.LogInformation("Submission {Id} marked Done by {User}", submissionId, context.UserName);
-            events.PublishSubmissionProcessed(submissionId);
-        }
-        return ok;
     }
 
     public Task RecordRejectionAsync(int deviceId, string text, string reason, CancellationToken ct = default) =>

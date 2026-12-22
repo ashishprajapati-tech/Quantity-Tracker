@@ -8,30 +8,57 @@
         FontFamily="Segoe UI" FontSize="13">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Sidebar -->
+        <!-- Sidebar: collapses to icons (the choice is remembered) -->
         <DockPanel Background="{DynamicResource Sidebar}">
-            <StackPanel DockPanel.Dock="Top" Margin="18,18,18,14">
-                <StackPanel Orientation="Horizontal">
+            <DockPanel.Style>
+                <Style TargetType="DockPanel">
+                    <Setter Property="Width" Value="210" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsNavCollapsed}" Value="True">
+                            <Setter Property="Width" Value="68" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DockPanel.Style>
+            <StackPanel DockPanel.Dock="Top" Margin="12,14,12,10">
+                <Button Command="{Binding ToggleNavCommand}" AutomationProperties.Name="Collapse or expand the menu" ToolTip="Collapse / expand the menu"
+                        HorizontalAlignment="Left" Width="40" Height="34" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                        Foreground="{DynamicResource SidebarText}" Margin="0,0,0,10">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="6">
+                                <TextBlock Text="&#xE700;" FontFamily="{StaticResource IconFont}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="B" Property="Background" Value="{DynamicResource SidebarActive}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <StackPanel Orientation="Horizontal" Margin="5,0,0,0">
                     <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource Accent}">
                         <TextBlock Text="Q" Foreground="White" FontWeight="Bold" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsNavCollapsed, Converter={StaticResource InverseBoolToVis}}">
                         <TextBlock Text="Quantity" Foreground="White" FontWeight="SemiBold" FontSize="14" />
                         <TextBlock Text="Control Center" Foreground="{DynamicResource SidebarText}" FontSize="11" />
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
 
-            <StackPanel DockPanel.Dock="Bottom" Margin="16,10,16,16">
+            <StackPanel DockPanel.Dock="Bottom" Margin="12,10,12,16">
                 <Button Command="{Binding ToggleThemeCommand}" AutomationProperties.Name="Light / Dark" ToolTip="Toggle light / dark theme" Style="{StaticResource SecondaryButton}" Background="{DynamicResource SidebarActive}"
                         Foreground="{DynamicResource SidebarText}" BorderBrush="Transparent" Margin="0" HorizontalAlignment="Stretch">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE793;" FontFamily="{StaticResource IconFont}" Margin="0,1,8,0" />
-                        <TextBlock Text="Light / Dark" />
+                        <TextBlock Text="&#xE793;" FontFamily="{StaticResource IconFont}" Margin="0,1,0,0" />
+                        <TextBlock Text="Light / Dark" Margin="8,0,0,0" Visibility="{Binding IsNavCollapsed, Converter={StaticResource InverseBoolToVis}}" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -40,10 +67,11 @@
                      ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" ToolTip="{Binding Title}" Background="Transparent">
                             <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource IconFont}" FontSize="16" Width="26" VerticalAlignment="Center"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
                             <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="13.5"
+                                       Visibility="{Binding DataContext.IsNavCollapsed, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVis}}"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
                         </StackPanel>
                     </DataTemplate>

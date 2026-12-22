@@ -5,7 +5,7 @@ using QuantityTracker.Infrastructure.Data;
 
 namespace QuantityTracker.Infrastructure.Repositories;
 
-public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory, DbWriteQueue queue, IClock clock) : ISubmissionRepository
+public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory, DbWriteQueue queue, ISettingsService settings, IClock clock) : ISubmissionRepository
 {
     public Task<CreateSubmissionResult> CreateAsync(NewSubmission n, CancellationToken ct = default) =>
         queue.EnqueueAsync(async (db, c) =>
@@ -20,6 +20,9 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
             if (device.IsRetired) throw new SubmissionRejectedException($"{device.LogicalDeviceId} has been removed");
             var op = device.AssignedOperator ?? throw new SubmissionRejectedException($"No operator is assigned to {device.LogicalDeviceId}");
             if (!op.IsActive) throw new SubmissionRejectedException($"Operator {op.Name} is inactive");
+            // Always recorded in the open trade, read inside the write transaction: an entry committed after Submit belongs to the
+            // next trade, never to the submitted one.
+            var trade = await TradeLifecycle.GetOrOpenAsync(db, settings.Current.TradeNaming, clock.UtcNow, "system", c);
 
             var sequence = await FcfsSequenceAllocator.ReserveAsync(db, 1, c);
             var s = new Submission
@@ -39,26 +42,13 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
                 CreatedAtUtc = clock.UtcNow,
                 Source = n.Source,
                 FcfsSequence = sequence,
-                SourceType = SubmissionSourceType.Desktop,
+                TradeId = trade.Id,
             };
             db.Submissions.Add(s);
             device.LastSeenAt = n.SubmittedAtUtc;
             await db.SaveChangesAsync(c);
             await tx.CommitAsync(c);
             return new CreateSubmissionResult(s, false);
-        }, ct);
-
-    public Task<bool> MarkDoneAsync(long id, string user, DateTime processedAtUtc, CancellationToken ct = default) =>
-        queue.EnqueueAsync(async (db, c) =>
-        {
-            var s = await db.Submissions.FirstOrDefaultAsync(x => x.Id == id, c);
-            if (s is null || s.Status == SubmissionStatus.Done) return false; // idempotent (double-click safe)
-            s.Status = SubmissionStatus.Done;
-            s.ProcessedAtUtc = processedAtUtc;
-            s.ProcessedBy = user;
-            db.AuditLog.Add(new AuditEntry { TimestampUtc = processedAtUtc, User = user, Action = "SubmissionDone", EntityType = "Submission", EntityId = id.ToString(), Details = $"{s.LogicalDeviceIdSnapshot} {s.OperatorNameSnapshot} qty {s.Quantity}" });
-            await db.SaveChangesAsync(c);
-            return true;
         }, ct);
 
     public async Task<IReadOnlyList<Submission>> QueryAsync(SubmissionQuery q, CancellationToken ct = default)
@@ -72,6 +62,13 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
     internal static IQueryable<Submission> Apply(IQueryable<Submission> query, SubmissionQuery q)
     {
         if (q.Status is { } st) query = query.Where(s => s.Status == st);
+        if (q.TradeId is { } trade) query = query.Where(s => s.TradeId == trade);
+        else if (q.WithoutTrade) query = query.Where(s => s.TradeId == null);
+        if (q.TradeIds is { } trades)
+        {
+            var ids = trades.ToList();
+            query = query.Where(s => s.TradeId != null && ids.Contains(s.TradeId.Value));
+        }
         if (q.FromUtc is { } from) query = query.Where(s => s.SubmittedAtUtc >= from);
         if (q.ToUtcExclusive is { } to) query = query.Where(s => s.SubmittedAtUtc < to);
         if (q.OperatorId is { } op) query = query.Where(s => s.OperatorId == op);

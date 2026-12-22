@@ -36,7 +36,7 @@ public sealed partial class ReportsViewModel : PageViewModel
         _csv = csv;
         _paths = paths;
         _context = context;
-        Filter = new FilterBarViewModel(showStatus: false, showSearch: false) { FromDate = DateTime.Today, ToDate = DateTime.Today };
+        Filter = new FilterBarViewModel(showStatus: false, showSearch: false, showTrade: false) { FromDate = DateTime.Today, ToDate = DateTime.Today };
         _selectedType = Types[0];
     }
 
@@ -50,7 +50,7 @@ public sealed partial class ReportsViewModel : PageViewModel
         new(ReportType.DeviceWise, "Device-wise"),
         new(ReportType.RoomWise, "Room-wise"),
         new(ReportType.DateWise, "Date-wise"),
-        new(ReportType.PendingVsProcessed, "Pending vs processed"),
+        new(ReportType.PendingVsProcessed, "Pending / accepted"),
         new(ReportType.DailySummary, "Daily summary (date × operator)"),
     ];
 
@@ -61,9 +61,11 @@ public sealed partial class ReportsViewModel : PageViewModel
 
     public override async Task OnNavigatedToAsync()
     {
-        if (_loaded) return;
-        await Filter.LoadOptionsAsync(_operators, _devices);
-        _loaded = true;
+        if (!_loaded)
+        {
+            await Filter.LoadOptionsAsync(_operators, _devices);
+            _loaded = true;
+        }
     }
 
     [RelayCommand]
