@@ -17,6 +17,8 @@
                 <ResourceDictionary Source="Views/DeviceConfigView.xaml" />
                 <ResourceDictionary Source="Views/DiagnosticsView.xaml" />
                 <ResourceDictionary Source="Views/SettingsView.xaml" />
+                <ResourceDictionary Source="Views/CentralView.xaml" />
+                <ResourceDictionary Source="Views/AdminView.xaml" />
                 <ResourceDictionary Source="Views/SimulationView.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

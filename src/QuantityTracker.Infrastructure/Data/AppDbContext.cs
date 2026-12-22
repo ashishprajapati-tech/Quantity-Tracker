@@ -69,6 +69,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.ProcessedBy).HasMaxLength(100);
             e.Property(x => x.Source).HasMaxLength(20);
+            e.Property(x => x.CentralState).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.CentralError).HasMaxLength(300);
+            e.HasIndex(x => new { x.CentralState, x.FcfsSequence });
             // The request identity (idempotency key) and the FCFS position are each unique: the database itself refuses
             // a second row for a retried request or a second submission with an already-used sequence number.
             e.HasIndex(x => x.SubmissionGuid).IsUnique();

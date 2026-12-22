@@ -298,6 +298,20 @@ namespace QuantityTracker.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CentralError")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("CentralLate")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("CentralSequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CentralState")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -378,6 +392,8 @@ namespace QuantityTracker.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("SubmittedAtUtc");
+
+                    b.HasIndex("CentralState", "FcfsSequence");
 
                     b.HasIndex("Status", "FcfsSequence");
 

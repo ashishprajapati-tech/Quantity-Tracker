@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Messages between station PCs, dashboards and the central server (QTC-CR-003). Only Core (shared models such as TradeNaming), so the desktop app and the server share them. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QuantityTracker.Core\QuantityTracker.Core.csproj" />
+  </ItemGroup>
+
+</Project>

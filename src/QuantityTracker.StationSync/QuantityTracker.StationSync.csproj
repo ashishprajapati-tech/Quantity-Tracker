@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Station side of multi-site sync (QTC-CR-003 WP06): registers the PC, keeps the live connection to the central server,
+    and sends the local outbox in typing order. Platform-neutral so it is tested against the real server.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="QuantityTracker.Central.Tests" />
+    <InternalsVisibleTo Include="QuantityTracker.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.*" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QuantityTracker.Contracts\QuantityTracker.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

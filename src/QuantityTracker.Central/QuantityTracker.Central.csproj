@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Central server for multi-site sync (QTC-CR-003): one source of truth for regions, rooms, trade groups, users,
+    trades and entries. Runs locally against PostgreSQL in Docker (deploy/local) and on AWS: EC2 + RDS (deploy/aws, DEC-034).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>QuantityTracker.Central</RootNamespace>
+    <AssemblyName>QuantityTracker.Central</AssemblyName>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="QuantityTracker.Central.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QuantityTracker.Core\QuantityTracker.Core.csproj" />
+    <ProjectReference Include="..\QuantityTracker.Contracts\QuantityTracker.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- Pinned so the server and its tests use the same EF Core as dotnet-ef (10.0.16). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Lifts the transitive 10.0.2 (advisory GHSA-jhxf-6qff-p2jg) pulled in by IdentityModel. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="QuantityTracker.Contracts" />
+  </ItemGroup>
+
+</Project>

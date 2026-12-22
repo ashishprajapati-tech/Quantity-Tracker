@@ -7,14 +7,17 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="QuantityTracker.Tests" />
+    <InternalsVisibleTo Include="QuantityTracker.Central.Tests" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\QuantityTracker.Core\QuantityTracker.Core.csproj" />
+    <ProjectReference Include="..\QuantityTracker.StationSync\QuantityTracker.StationSync.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.*" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.*" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.*">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

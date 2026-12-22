@@ -101,6 +101,19 @@
                             </Ellipse.Style>
                         </Ellipse>
                         <TextBlock Text="{Binding CaptureStatus}" Foreground="{DynamicResource TextMuted}" Margin="0,0,22,0" />
+                        <TextBlock Text="{Binding Central.BarText}" Margin="0,0,22,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Central.Online}" Value="False">
+                                            <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <TextBlock Text="{Binding Now}" FontWeight="SemiBold" FontFamily="{StaticResource NumberFont}" FontSize="14" />
                     </StackPanel>
                     <TextBlock Text="Quantity Control Center" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />

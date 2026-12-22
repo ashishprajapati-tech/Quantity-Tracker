@@ -5,7 +5,8 @@ using QuantityTracker.Infrastructure.Data;
 
 namespace QuantityTracker.Infrastructure.Repositories;
 
-public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory, DbWriteQueue queue, ISettingsService settings, IClock clock) : ISubmissionRepository
+public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory, DbWriteQueue queue, ISettingsService settings, IClock clock,
+    IStationMode? station = null) : ISubmissionRepository
 {
     public Task<CreateSubmissionResult> CreateAsync(NewSubmission n, CancellationToken ct = default) =>
         queue.EnqueueAsync(async (db, c) =>
@@ -43,6 +44,8 @@ public sealed class SubmissionRepository(IDbContextFactory<AppDbContext> factory
                 Source = n.Source,
                 FcfsSequence = sequence,
                 TradeId = trade.Id,
+                // Same transaction as the entry itself: an entry is never saved without its place in the outbox.
+                CentralState = station?.IsStation == true ? CentralSyncState.Waiting : null,
             };
             db.Submissions.Add(s);
             device.LastSeenAt = n.SubmittedAtUtc;

@@ -1,0 +1,28 @@
+# Local PostgreSQL for the QTC central server (QTC-CR-003, stage 1).
+#   docker compose -f deploy/local/docker-compose.yml up -d
+# The password comes from the QTC_PG_PASSWORD environment variable; nothing secret is stored in this file.
+#   PowerShell:  $env:QTC_PG_PASSWORD = '<choose one>'
+# Then run the server with:
+#   $env:ConnectionStrings__Central = "Host=localhost;Port=55432;Database=qtc;Username=qtc;Password=$env:QTC_PG_PASSWORD"
+#   dotnet run --project src/QuantityTracker.Central --environment Development
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: qtc-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: qtc
+      POSTGRES_USER: qtc
+      POSTGRES_PASSWORD: ${QTC_PG_PASSWORD:?Set QTC_PG_PASSWORD first}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - qtc-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qtc -d qtc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  qtc-pgdata:
