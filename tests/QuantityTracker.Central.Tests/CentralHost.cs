@@ -46,17 +46,24 @@ public sealed class CentralHost : WebApplicationFactory<Program>
 
     private readonly string _connection;
     private readonly string _environment;
+    private readonly string _bootstrapEmail;
+    private readonly Action<IServiceCollection>? _services;
+    /// <summary>Signs session tokens in every test host (Production refuses to start without one).</summary>
+    public static readonly string SigningKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 21, 6, 0, 0, TimeSpan.Zero));
 
-    private CentralHost(string connection, string environment)
+    private CentralHost(string connection, string environment, string bootstrapEmail, Action<IServiceCollection>? services)
     {
         _connection = connection;
         _environment = environment;
+        _bootstrapEmail = bootstrapEmail;
+        _services = services;
     }
 
-    public static async Task<CentralHost> StartAsync(PostgresFixture pg, string environment = "Testing")
+    public static async Task<CentralHost> StartAsync(PostgresFixture pg, string environment = "Testing", string bootstrapEmail = GlobalEmail,
+        Action<IServiceCollection>? services = null)
     {
-        var host = new CentralHost(await pg.NewDatabaseAsync(), environment);
+        var host = new CentralHost(await pg.NewDatabaseAsync(), environment, bootstrapEmail, services);
         _ = host.Server; // builds the app: migrates and creates the first global admin
         return host;
     }
@@ -66,8 +73,15 @@ public sealed class CentralHost : WebApplicationFactory<Program>
         builder.UseEnvironment(_environment);
         builder.UseSetting("ConnectionStrings:Central", _connection);
         builder.UseSetting("Database:MigrateOnStartup", "true");
-        builder.UseSetting("Bootstrap:GlobalAdminEmail", GlobalEmail);
-        builder.ConfigureServices(s => s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock)));
+        builder.UseSetting("Bootstrap:GlobalAdminEmail", _bootstrapEmail);
+        builder.UseSetting("Auth:ClientIds:0", FakeGoogle.ClientId);
+        builder.UseSetting("Auth:SigningKey", SigningKey);
+        builder.UseSetting("Auth:SignInsPerMinutePerIp", "1000"); // the tests' clock stands still while they renew many times
+        builder.ConfigureServices(s =>
+        {
+            s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
+            _services?.Invoke(s);
+        });
     }
 
     public HttpClient As(string email)

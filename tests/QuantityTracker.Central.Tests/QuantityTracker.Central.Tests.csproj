@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\QuantityTracker.Central\QuantityTracker.Central.csproj" />
     <ProjectReference Include="..\..\src\QuantityTracker.StationSync\QuantityTracker.StationSync.csproj" />
+    <ProjectReference Include="..\..\src\QuantityTracker.CentralClient\QuantityTracker.CentralClient.csproj" />
     <ProjectReference Include="..\..\src\QuantityTracker.Infrastructure\QuantityTracker.Infrastructure.csproj" />
   </ItemGroup>
 

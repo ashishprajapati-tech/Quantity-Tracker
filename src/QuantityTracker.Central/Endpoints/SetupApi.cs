@@ -100,6 +100,7 @@ public sealed class ErrorMapping(RequestDelegate next)
         DomainValidationException => 400,
         BadHttpRequestException => 400,
         UnauthorizedException => 401,
+        UnauthorizedSignInException => 401,
         ForbiddenException => 403,
         NotFoundException => 404,
         ConflictException => 409,
