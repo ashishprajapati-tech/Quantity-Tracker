@@ -58,6 +58,38 @@ public sealed class CentralApi(HttpClient http)
     public Task<List<AuditView>> AuditAsync(long? before = null, int take = 100, CancellationToken ct = default) =>
         GetAsync<List<AuditView>>($"api/audit?take={take}{(before is { } b ? $"&before={b}" : "")}", ct);
 
+    // ---------- reports (WP09) ----------
+
+    /// <summary>Entries of the viewer's rooms only. Times are UTC; <paramref name="toUtc"/> is exclusive.</summary>
+    public Task<List<ReportRow>> ReportEntriesAsync(int? tradeGroupId = null, long? tradeId = null, int? roomId = null, DateTime? fromUtc = null,
+        DateTime? toUtc = null, bool includeImported = false, CancellationToken ct = default) =>
+        GetAsync<List<ReportRow>>("api/reports/entries" + ReportQuery(tradeGroupId, tradeId, roomId, fromUtc, toUtc, includeImported, null), ct);
+
+    /// <summary>The same rows as CSV, with times in <paramref name="zone"/> (IANA, e.g. Asia/Kolkata) and in UTC.</summary>
+    public async Task<byte[]> ReportCsvAsync(string zone, int? tradeGroupId = null, long? tradeId = null, int? roomId = null, DateTime? fromUtc = null,
+        DateTime? toUtc = null, bool includeImported = false, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync("api/reports/entries.csv" + ReportQuery(tradeGroupId, tradeId, roomId, fromUtc, toUtc, includeImported, zone), ct);
+        if (!response.IsSuccessStatusCode) throw await AdminSession.ErrorAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    public Task<List<TradeReportRow>> ReportTradesAsync(int? tradeGroupId = null, CancellationToken ct = default) =>
+        GetAsync<List<TradeReportRow>>("api/reports/trades" + (tradeGroupId is { } g ? $"?tradeGroupId={g}" : ""), ct);
+
+    private static string ReportQuery(int? group, long? trade, int? room, DateTime? from, DateTime? to, bool imported, string? zone)
+    {
+        var q = new List<string>();
+        if (group is { } g) q.Add($"tradeGroupId={g}");
+        if (trade is { } t) q.Add($"tradeId={t}");
+        if (room is { } r) q.Add($"roomId={r}");
+        if (from is { } f) q.Add("from=" + Uri.EscapeDataString(f.ToUniversalTime().ToString("O")));
+        if (to is { } u) q.Add("to=" + Uri.EscapeDataString(u.ToUniversalTime().ToString("O")));
+        if (imported) q.Add("imported=true");
+        if (zone is not null) q.Add("zone=" + Uri.EscapeDataString(zone));
+        return q.Count == 0 ? "" : "?" + string.Join('&', q);
+    }
+
     private async Task<T> GetAsync<T>(string path, CancellationToken ct)
     {
         using var response = await http.GetAsync(path, ct);

@@ -239,6 +239,71 @@ namespace QuantityTracker.Central.Data.Migrations
                     b.ToTable("Entries");
                 });
 
+            modelBuilder.Entity("QuantityTracker.Central.Domain.ImportedEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ImportedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("LocalSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NumpadId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("OperatorName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PcName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RoomId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("SubmissionGuid")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TradeName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("TypedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StationId");
+
+                    b.HasIndex("SubmissionGuid")
+                        .IsUnique();
+
+                    b.HasIndex("RoomId", "TypedAtUtc");
+
+                    b.ToTable("ImportedEntries");
+                });
+
             modelBuilder.Entity("QuantityTracker.Central.Domain.PendingRoomMove", b =>
                 {
                     b.Property<int>("RoomId")
@@ -557,6 +622,21 @@ namespace QuantityTracker.Central.Data.Migrations
                     b.HasOne("QuantityTracker.Central.Domain.CentralTrade", null)
                         .WithMany()
                         .HasForeignKey("TradeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("QuantityTracker.Central.Domain.ImportedEntry", b =>
+                {
+                    b.HasOne("QuantityTracker.Central.Domain.Room", null)
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("QuantityTracker.Central.Domain.Station", null)
+                        .WithMany()
+                        .HasForeignKey("StationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

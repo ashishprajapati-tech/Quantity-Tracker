@@ -16,7 +16,8 @@ namespace QuantityTracker.Central.Tests;
 /// <summary>One PostgreSQL container for the whole test run; every test gets its own fresh database in it.</summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    // Room for the load test's 33 PCs on top of the other tests' servers (the default is 100 connections).
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").WithCommand("-c", "max_connections=300").Build();
     private int _counter;
 
     public Task InitializeAsync() => _container.StartAsync();
@@ -61,11 +62,30 @@ public sealed class CentralHost : WebApplicationFactory<Program>
     }
 
     public static async Task<CentralHost> StartAsync(PostgresFixture pg, string environment = "Testing", string bootstrapEmail = GlobalEmail,
-        Action<IServiceCollection>? services = null)
+        Action<IServiceCollection>? services = null, int registrationsPerMinute = 10)
     {
-        var host = new CentralHost(await pg.NewDatabaseAsync(), environment, bootstrapEmail, services);
+        var host = new CentralHost(await pg.NewDatabaseAsync(), environment, bootstrapEmail, services) { RegistrationsPerMinute = registrationsPerMinute };
         _ = host.Server; // builds the app: migrates and creates the first global admin
         return host;
+    }
+
+    /// <summary>A new server process on the same database, as after a restart. Dispose the old one first.</summary>
+    /// <summary>The production limit is 10; the load test registers 33 PCs in a few seconds.</summary>
+    public int RegistrationsPerMinute { get; init; } = 10;
+
+    public CentralHost Restart()
+    {
+        var host = new CentralHost(_connection, _environment, _bootstrapEmail, _services) { RegistrationsPerMinute = RegistrationsPerMinute };
+        _ = host.Server;
+        return host;
+    }
+
+    /// <summary>Stops the server and closes its pooled connections, so finished tests do not hold the database's connection slots.</summary>
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await using var conn = new NpgsqlConnection(_connection);
+        NpgsqlConnection.ClearPool(conn);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -76,7 +96,8 @@ public sealed class CentralHost : WebApplicationFactory<Program>
         builder.UseSetting("Bootstrap:GlobalAdminEmail", _bootstrapEmail);
         builder.UseSetting("Auth:ClientIds:0", FakeGoogle.ClientId);
         builder.UseSetting("Auth:SigningKey", SigningKey);
-        builder.UseSetting("Auth:SignInsPerMinutePerIp", "1000"); // the tests' clock stands still while they renew many times
+        builder.UseSetting("Auth:SignInsPerMinutePerIp", "1000");
+        builder.UseSetting("Stations:RegistrationsPerMinutePerIp", RegistrationsPerMinute.ToString()); // the tests' clock stands still while they renew many times
         builder.ConfigureServices(s =>
         {
             s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));

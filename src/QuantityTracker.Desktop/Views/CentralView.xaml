@@ -64,6 +64,15 @@
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding IsRegistered, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Earlier entries (one-time import)" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="{Binding ImportText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                        <Button Content="Send earlier entries" Command="{Binding ImportEarlierCommand}" Style="{StaticResource SecondaryButton}"
+                                HorizontalAlignment="Left" Margin="0,10,0,0" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                    </StackPanel>
+                </Border>
+
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="How it works" Style="{StaticResource SectionTitle}" />

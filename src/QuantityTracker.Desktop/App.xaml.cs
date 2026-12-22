@@ -164,6 +164,7 @@ public partial class App : Application
         s.AddSingleton<IStationMode>(sp => sp.GetRequiredService<StationConfigStore>());
         s.AddSingleton<QuantityTracker.StationSync.IOutboxStore, SqliteOutboxStore>();
         s.AddSingleton<CentralSyncService>();
+        s.AddSingleton<EarlierEntriesImporter>();
         s.AddSingleton(sp => new AdminConnectionStore(
             System.IO.Path.Combine(Paths.DataDir, IsSimulation ? "central-admin.simulation.json" : "central-admin.json"), sp.GetRequiredService<ISecretProtector>()));
 

@@ -13,10 +13,12 @@ namespace QuantityTracker.Desktop.ViewModels;
 public sealed partial class CentralViewModel : PageViewModel
 {
     private readonly CentralSyncService _sync;
+    private readonly EarlierEntriesImporter _importer;
 
-    public CentralViewModel(CentralSyncService sync)
+    public CentralViewModel(CentralSyncService sync, EarlierEntriesImporter importer)
     {
         _sync = sync;
+        _importer = importer;
         _sync.StatusChanged += s => Ui.Post(() => Apply(s));
         Refresh();
         Apply(_sync.Status);
@@ -36,6 +38,32 @@ public sealed partial class CentralViewModel : PageViewModel
     [ObservableProperty] private string? _problem;
     [ObservableProperty] private string? _clockText;
     [ObservableProperty] private bool _clockAlert;
+
+    [ObservableProperty] private string _importText = "";
+
+    public override async Task OnNavigatedToAsync()
+    {
+        if (!IsRegistered) return;
+        try
+        {
+            var n = await _importer.CountAsync();
+            ImportText = n == 0
+                ? "No earlier entries on this PC to send."
+                : $"{n:N0} entries were recorded on this PC before it became a station. Send them once so the region's reports include them.";
+        }
+        catch (Exception e)
+        {
+            ImportText = $"Could not count earlier entries: {e.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private Task ImportEarlier() => RunAsync(async () =>
+    {
+        var progress = new Progress<(int Done, int Total)>(p => ImportText = $"Sending… {p.Done:N0} of {p.Total:N0}");
+        var r = await _importer.ImportAsync(progress);
+        ImportText = $"Done: {r.Added:N0} sent, {r.AlreadyHad:N0} the server already had. Entries on this PC are unchanged.";
+    });
 
     /// <summary>Short text for the top bar; empty when this PC is not a station.</summary>
     public string BarText => !IsRegistered ? "" : Online ? $"Central: online · {Waiting:N0} waiting" : $"Central: OFFLINE · {Waiting:N0} waiting";

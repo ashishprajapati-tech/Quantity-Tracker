@@ -49,6 +49,23 @@ public sealed record AdminStationRow(StationView Station, string Room)
     public string Registered => $"{Station.CreatedAtUtc.ToLocalTime():dd MMM yyyy HH:mm} by {Station.RegisteredBy}";
 }
 
+public sealed record AdminReportRow(ReportRow Row)
+{
+    public string Source => Row.Source;
+    public long? Sequence => Row.Sequence;
+    public string? Trade => Row.Trade;
+    public string Region => Row.Region;
+    public string Room => Row.Room;
+    public string? Pc => Row.StationPc;
+    public string Numpad => Row.NumpadId;
+    public string Operator => Row.OperatorName;
+    public int Quantity => Row.Quantity;
+    public string Typed => Row.TypedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff");
+    public string Arrived => Row.ArrivedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.ffffff") ?? "";
+    public string Late => Row.Late ? "Late" : "";
+    public string Status => Row.Status;
+}
+
 public sealed record AdminAuditRow(AuditView Audit)
 {
     public string At => Audit.AtUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm:ss.ffffff");
@@ -297,6 +314,7 @@ public sealed partial class AdminViewModel : PageViewModel
             r.TradeGroupId is { } g ? groupNames.GetValueOrDefault(g, "?") : "none",
             r.PendingTradeGroupId is { } p ? $"moves to {groupNames.GetValueOrDefault(p, "?")} at next Submit" : "")));
         Reset(Groups, _groups);
+        FillReportGroups();
         Reset(Users, users);
         Reset(Stations, stations.Select(s => new AdminStationRow(s, roomNames.GetValueOrDefault(s.RoomId, "?"))));
 
@@ -397,6 +415,72 @@ public sealed partial class AdminViewModel : PageViewModel
         await _api!.RevokeStationAsync(SelectedStation.Station.Id);
         await LoadSetupAsync();
     }, "PC revoked.");
+
+    // ---------- reports (WP09) ----------
+
+    public ObservableCollection<Option> ReportGroups { get; } = [];
+    public ObservableCollection<TradeReportRow> ReportTrades { get; } = [];
+    public ObservableCollection<AdminReportRow> ReportRows { get; } = [];
+
+    [ObservableProperty] private Option? _reportGroup;
+    [ObservableProperty] private TradeReportRow? _reportTrade;
+    [ObservableProperty] private DateTime? _reportFrom;
+    [ObservableProperty] private DateTime? _reportTo;
+    [ObservableProperty] private bool _reportImported;
+    [ObservableProperty] private string _reportSummary = "";
+
+    /// <summary>This PC's zone as an IANA name, for the CSV's local times.</summary>
+    public static string LocalZone =>
+        TimeZoneInfo.Local.HasIanaId ? TimeZoneInfo.Local.Id
+        : TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var iana) ? iana : "UTC";
+
+    private (int? Group, long? Trade, DateTime? From, DateTime? To) ReportFilter()
+    {
+        if (ReportFrom is { } f && ReportTo is { } t && t < f) throw new DomainValidationException("The 'to' date is before the 'from' date.");
+        return (ReportGroup?.Id, ReportTrade?.Id,
+            ReportFrom?.Date.ToUniversalTime(),
+            ReportTo is { } to ? to.Date.AddDays(1).ToUniversalTime() : null); // the whole 'to' day
+    }
+
+    [RelayCommand]
+    private Task ShowReport() => CallAsync(async () =>
+    {
+        if (ReportGroups.Count == 0) FillReportGroups();
+        var (group, trade, from, to) = ReportFilter();
+        Reset(ReportTrades, await _api!.ReportTradesAsync(group));
+        var rows = await _api.ReportEntriesAsync(group, trade, null, from, to, ReportImported);
+        Reset(ReportRows, rows.Select(r => new AdminReportRow(r)));
+        ReportSummary = $"{rows.Count:N0} entries · quantity {rows.Sum(r => (long)r.Quantity):N0}" +
+                        (rows.Any(r => r.Late) ? $" · {rows.Count(r => r.Late):N0} late" : "") +
+                        (ReportTrade is { } t ? $" · trade {t.Name}" : "") + " · only your rooms are included";
+    });
+
+    [RelayCommand]
+    private Task ExportReport() => CallAsync(async () =>
+    {
+        var (group, trade, from, to) = ReportFilter();
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = $"qtc-entries-{DateTime.Now:yyyyMMdd-HHmm}.csv",
+            Filter = "CSV file (*.csv)|*.csv",
+        };
+        if (dialog.ShowDialog() != true) return;
+        var bytes = await _api!.ReportCsvAsync(LocalZone, group, trade, null, from, to, ReportImported);
+        await System.IO.File.WriteAllBytesAsync(dialog.FileName, bytes);
+        Ui.SelectFile(dialog.FileName);
+    }, "CSV saved.");
+
+    [RelayCommand]
+    private void ClearReportTrade() => ReportTrade = null;
+
+    private void FillReportGroups()
+    {
+        var keep = ReportGroup?.Id;
+        ReportGroups.Clear();
+        ReportGroups.Add(new Option(null, "All trade groups"));
+        foreach (var g in _groups) ReportGroups.Add(new Option(g.Id, g.Name));
+        ReportGroup = ReportGroups.FirstOrDefault(o => o.Id == keep) ?? ReportGroups[0];
+    }
 
     // ---------- audit ----------
 

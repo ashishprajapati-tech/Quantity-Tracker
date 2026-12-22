@@ -158,3 +158,27 @@ public class Entry
     /// <summary>Typed before the trade it landed in was opened (BR03).</summary>
     public bool Late { get; set; }
 }
+
+/// <summary>
+/// An entry a PC recorded before it was a station of the central server, sent once by that PC (WP09, one-time import).
+/// Kept apart from <see cref="Entry"/>: it has no place in any trade group's live sequence, only in reports.
+/// </summary>
+public class ImportedEntry
+{
+    public long Id { get; set; }
+    /// <summary>The PC's own ID for the entry; the server ignores one it already has, so the import can be repeated safely.</summary>
+    public Guid SubmissionGuid { get; set; }
+    public int RoomId { get; set; }
+    public int StationId { get; set; }
+    public string PcName { get; set; } = "";
+    /// <summary>The PC's own order (its FCFS sequence).</summary>
+    public long LocalSequence { get; set; }
+    public string? TradeName { get; set; }
+    public string NumpadId { get; set; } = "";
+    public string OperatorName { get; set; } = "";
+    public int Quantity { get; set; }
+    public DateTime TypedAtUtc { get; set; }
+    /// <summary>Status on the PC: Pending, Accepted or Rejected.</summary>
+    public string Status { get; set; } = "";
+    public DateTime ImportedAtUtc { get; set; }
+}

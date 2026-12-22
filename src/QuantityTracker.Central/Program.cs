@@ -25,6 +25,7 @@ builder.Services.AddScoped<SetupService>();
 builder.Services.AddScoped<StationService>();
 builder.Services.AddScoped<EntryIngest>();
 builder.Services.AddScoped<SubmitService>();
+builder.Services.AddScoped<ReportService>();
 builder.Services.AddSingleton<WatchRegistry>();
 builder.Services.AddSingleton<StationPresence>();
 builder.Services.AddSingleton<LiveBroadcaster>();
@@ -35,7 +36,10 @@ builder.Services.AddRateLimiter(o =>
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy(StationApi.RegisterRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("Stations:RegistrationsPerMinutePerIp", 10), Window = TimeSpan.FromMinutes(1),
+        }));
     o.AddPolicy("sign-in", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
@@ -124,6 +128,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapSetupApi();
 app.MapStationApi();
+app.MapReportApi();
 app.MapPost("/auth/google", (HttpContext h, SignInService s, QuantityTracker.Contracts.GoogleSignInRequest r, CancellationToken ct) =>
         s.SignInAsync(r, h.Request.Headers[Actor.PcHeader].ToString() is { Length: > 0 } pc ? pc : null, ct))
     .AllowAnonymous().RequireRateLimiting("sign-in");

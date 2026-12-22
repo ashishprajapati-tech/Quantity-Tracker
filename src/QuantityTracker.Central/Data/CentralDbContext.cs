@@ -18,6 +18,7 @@ public class CentralDbContext(DbContextOptions<CentralDbContext> options) : DbCo
     public DbSet<AuditLog> AuditLog => Set<AuditLog>();
     public DbSet<CentralTrade> Trades => Set<CentralTrade>();
     public DbSet<Entry> Entries => Set<Entry>();
+    public DbSet<ImportedEntry> ImportedEntries => Set<ImportedEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -134,6 +135,19 @@ public class CentralDbContext(DbContextOptions<CentralDbContext> options) : DbCo
             e.HasOne<CentralTrade>().WithMany().HasForeignKey(x => x.TradeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Station>().WithMany().HasForeignKey(x => x.StationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Room>().WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<ImportedEntry>(e =>
+        {
+            e.Property(x => x.PcName).HasMaxLength(100);
+            e.Property(x => x.TradeName).HasMaxLength(TradeNames.MaxNameLength);
+            e.Property(x => x.NumpadId).HasMaxLength(40);
+            e.Property(x => x.OperatorName).HasMaxLength(100);
+            e.Property(x => x.Status).HasMaxLength(16);
+            e.HasIndex(x => x.SubmissionGuid).IsUnique();
+            e.HasIndex(x => new { x.RoomId, x.TypedAtUtc });
+            e.HasOne<Room>().WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Station>().WithMany().HasForeignKey(x => x.StationId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
