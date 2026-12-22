@@ -92,7 +92,7 @@ builder.Services.AddOptions<JwtBearerOptions>(SessionTokens.Scheme).Configure<Se
             var db = ctx.HttpContext.RequestServices.GetRequiredService<CentralDbContext>();
             var uid = int.TryParse(ctx.Principal?.FindFirstValue(Actor.UserIdClaim), out var id) ? id : 0;
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uid);
-            if (user is null || user.Status != QuantityTracker.Central.Domain.RecordStatus.Active)
+            if (user is null || user.Status != RecordStatus.Active)
             {
                 ctx.Fail("Your access has been removed.");
                 return;

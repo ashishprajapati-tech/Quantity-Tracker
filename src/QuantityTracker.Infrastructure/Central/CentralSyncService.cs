@@ -66,13 +66,20 @@ public sealed class CentralSyncService(
         OnStatus(SyncStatus.Starting);
     }
 
-    /// <summary>Uses a one-time code from an admin to register this PC to its room, then starts syncing.</summary>
-    public async Task<StationConfig> RegisterAsync(string serverUrl, string code, string pcName, CancellationToken ct = default)
+    /// <summary>The server address, checked: https, or plain http only for a server on this PC. Returns it trimmed.</summary>
+    public static string CheckServerUrl(string? serverUrl)
     {
         if (!Uri.TryCreate((serverUrl ?? "").Trim(), UriKind.Absolute, out var server) || server.Scheme is not ("https" or "http"))
             throw new DomainValidationException("Enter the server address, for example https://qtc.newjaisa.com.");
         if (server.Scheme == "http" && !server.IsLoopback)
             throw new DomainValidationException("Use an https:// address. Plain http is allowed only for a server on this PC.");
+        return server.ToString();
+    }
+
+    /// <summary>Uses a one-time code from an admin to register this PC to its room, then starts syncing.</summary>
+    public async Task<StationConfig> RegisterAsync(string serverUrl, string code, string pcName, CancellationToken ct = default)
+    {
+        var server = new Uri(CheckServerUrl(serverUrl));
         if (string.IsNullOrWhiteSpace(code)) throw new DomainValidationException("Enter the registration code from your admin.");
 
         var response = await StationRegistrar.RegisterAsync(Http, server, code.Trim(), pcName.Trim(), ct);

@@ -8,8 +8,6 @@ using QuantityTracker.Core.Models;
 
 namespace QuantityTracker.Central.Endpoints;
 
-public sealed record MeView(int Id, string Email, Role Role, int? RegionId, int? RoomId);
-public sealed record AuditView(long Id, DateTime AtUtc, string Actor, string Action, string Target, string? Before, string? After, string? Pc, int? RegionId);
 
 public static class SetupApi
 {

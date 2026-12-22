@@ -120,7 +120,7 @@ public class StationAndLiveTests(PostgresFixture pg)
         await hub.Closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await station.Http.PostRawAsync("/station/entries", new[] { LiveClients.Entry(1) })).StatusCode);
-        var audit = await w.Host.Global().GetAsync<List<QuantityTracker.Central.Endpoints.AuditView>>("/api/audit?take=500");
+        var audit = await w.Host.Global().GetAsync<List<AuditView>>("/api/audit?take=500");
         Assert.Contains(audit, a => a.Action == "station.revoked" && a.Actor == IndiaAdmin);
         Assert.Contains(audit, a => a.Action == "station.registered");
     }

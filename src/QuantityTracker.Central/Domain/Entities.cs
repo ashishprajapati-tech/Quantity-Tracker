@@ -2,40 +2,6 @@ using QuantityTracker.Core.Models;
 
 namespace QuantityTracker.Central.Domain;
 
-/// <summary>Admin role (DEC-026). Operators do not sign in: their USB numpad identifies them (DEC-025).</summary>
-public enum Role
-{
-    /// <summary>Sees and controls everything.</summary>
-    Global = 1,
-    /// <summary>Sees and controls one region and its rooms.</summary>
-    Region = 2,
-    /// <summary>Sees and controls one room.</summary>
-    Room = 3,
-}
-
-/// <summary>Which rooms share a trade group, and therefore who presses Submit (DEC-023).</summary>
-public enum TradeGroupScope
-{
-    /// <summary>Rooms from any region. Controller: the global admin.</summary>
-    AllRegions = 1,
-    /// <summary>Rooms of one region. Controller: that region's admin; the global admin is backup.</summary>
-    Region = 2,
-    /// <summary>One room. Controller: that room's admin; its region admin and the global admin are backup.</summary>
-    Room = 3,
-}
-
-public enum RecordStatus
-{
-    Active = 1,
-    Retired = 2,
-}
-
-public enum StationStatus
-{
-    Active = 1,
-    Revoked = 2,
-}
-
 public class Region
 {
     public int Id { get; set; }

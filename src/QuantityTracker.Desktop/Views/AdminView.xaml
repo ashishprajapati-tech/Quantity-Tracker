@@ -1,0 +1,278 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:QuantityTracker.Desktop.ViewModels">
+
+    <!-- Central admin (QTC-CR-003 WP08): sign-in, live trade, set-up, audit. -->
+    <DataTemplate DataType="{x:Type vm:AdminViewModel}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <DockPanel Margin="0,0,0,12">
+                <TextBlock Text="Central admin" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right"
+                            Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding SignedInText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Button Content="Sign out" Command="{Binding SignOutCommand}" Style="{StaticResource SecondaryButton}" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Sign-in -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False"
+                          Visibility="{Binding IsSignedIn, Converter={StaticResource InverseBoolToVis}}">
+                <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Sign in with your NewJaisa Google account" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                       Text="Your browser opens Google's sign-in page. Only @newjaisa.com accounts that are set up as admins on the central server can sign in. You stay signed in for up to 12 hours on this PC." />
+                            <TextBlock Text="Server address" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding ServerUrl, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="Google sign-in client ID (from IT)" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding ClientId, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="Google sign-in client secret (from IT; kept encrypted on this PC)" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding ClientSecret, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="A secret is saved on this PC. Leave the box empty to keep it." Style="{StaticResource Muted}" Margin="0,4,0,0"
+                                       Visibility="{Binding HasSavedSecret, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="Sign in with Google" Command="{Binding SignInCommand}" Style="{StaticResource PrimaryButton}"
+                                    HorizontalAlignment="Left" Margin="0,14,0,0" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Signed in -->
+            <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTab}" Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
+
+                <!-- Live trade -->
+                <TabItem Header="Live trade">
+                    <Grid Margin="0,10,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="Trade group" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold" />
+                            <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}" DisplayMemberPath="Label" MinWidth="420" />
+                            <TextBlock Text="{Binding ConnectionText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </StackPanel>
+
+                        <!-- One box: the live trade's total -->
+                        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding TradeName}" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="{Binding TotalQuantity}" Style="{StaticResource KpiValue}" />
+                                    <TextBlock Text="{Binding TotalText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding OpenedText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding LastSubmittedText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Width="330" Margin="16,0,0,0">
+                                    <TextBlock Text="{Binding ControlText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                    <TextBlock Text="{Binding BlockedText}" Foreground="{DynamicResource Danger}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8" />
+                                    <Button Content="Submit" Command="{Binding SubmitCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch"
+                                            Visibility="{Binding CanSubmit, Converter={StaticResource BoolToVis}}"
+                                            IsEnabled="{Binding IsBlocked, Converter={StaticResource InverseBool}}" />
+                                    <StackPanel Visibility="{Binding IsGlobal, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                            <TextBlock Text="Reason to submit anyway (kept in the audit log)" Style="{StaticResource FieldLabel}" />
+                                            <TextBox Text="{Binding OverrideReason, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" MinHeight="44" />
+                                            <Button Content="Submit anyway" Command="{Binding SubmitOverrideCommand}" Style="{StaticResource DangerButton}"
+                                                    HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Rooms in this trade" Style="{StaticResource SectionTitle}" />
+                                <DataGrid ItemsSource="{Binding RoomRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                          HeadersVisibility="Column" MaxHeight="220">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Room" Binding="{Binding Name}" Width="2*" />
+                                        <DataGridTextColumn Header="Link" Binding="{Binding Status}" Width="*" />
+                                        <DataGridTextColumn Header="Waiting on PCs" Binding="{Binding Waiting}" Width="*" />
+                                        <DataGridTextColumn Header="Entries" Binding="{Binding Count}" Width="*" />
+                                        <DataGridTextColumn Header="Quantity" Binding="{Binding Quantity}" Width="*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="3" Style="{StaticResource Card}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="Latest entries from your rooms (times in this PC's time zone)" Style="{StaticResource SectionTitle}" />
+                                <DataGrid ItemsSource="{Binding EntryRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="#" Binding="{Binding Sequence}" />
+                                        <DataGridTextColumn Header="Room" Binding="{Binding Room}" Width="*" />
+                                        <DataGridTextColumn Header="Numpad" Binding="{Binding Numpad}" />
+                                        <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="*" />
+                                        <DataGridTextColumn Header="Quantity" Binding="{Binding Quantity}" />
+                                        <DataGridTextColumn Header="Typed" Binding="{Binding Typed}" />
+                                        <DataGridTextColumn Header="Arrived" Binding="{Binding Arrived}" />
+                                        <DataGridTextColumn Header="" Binding="{Binding Late}" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- Set-up -->
+                <TabItem Header="Set-up" Visibility="{Binding CanSetUp, Converter={StaticResource BoolToVis}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel Margin="0,10,0,0">
+                            <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,0,0,10" />
+
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,10" Visibility="{Binding IsGlobal, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="Regions" Style="{StaticResource SectionTitle}" />
+                                    <DataGrid ItemsSource="{Binding Regions}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" MaxHeight="180">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Region" Binding="{Binding Name}" Width="*" />
+                                            <DataGridTextColumn Header="Country" Binding="{Binding Country}" Width="*" />
+                                            <DataGridTextColumn Header="Time zone" Binding="{Binding TimeZoneId}" Width="*" />
+                                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <TextBox Text="{Binding NewRegionName, UpdateSourceTrigger=PropertyChanged}" Width="160" Margin="0,0,8,0" ToolTip="Region name" />
+                                        <TextBox Text="{Binding NewRegionCountry, UpdateSourceTrigger=PropertyChanged}" Width="140" Margin="0,0,8,0" ToolTip="Country" />
+                                        <ComboBox ItemsSource="{x:Static vm:AdminViewModel.Zones}" Text="{Binding NewRegionZone}" IsEditable="True" Width="160" Margin="0,0,8,0" ToolTip="IANA time zone" />
+                                        <Button Content="Add region" Command="{Binding AddRegionCommand}" Style="{StaticResource PrimaryButton}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="Rooms and station PCs" Style="{StaticResource SectionTitle}" />
+                                    <DataGrid ItemsSource="{Binding Rooms}" SelectedItem="{Binding SelectedRoom}" AutoGenerateColumns="False" IsReadOnly="True"
+                                              CanUserAddRows="False" HeadersVisibility="Column" MaxHeight="220">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Room" Binding="{Binding Name}" Width="*" />
+                                            <DataGridTextColumn Header="Region" Binding="{Binding Region}" Width="*" />
+                                            <DataGridTextColumn Header="Trade group" Binding="{Binding Group}" Width="*" />
+                                            <DataGridTextColumn Header="" Binding="{Binding Pending}" Width="*" />
+                                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding NewRoomRegion}" DisplayMemberPath="Name" Width="150" Margin="0,0,8,0" ToolTip="Region" />
+                                        <TextBox Text="{Binding NewRoomName, UpdateSourceTrigger=PropertyChanged}" Width="160" Margin="0,0,8,0" ToolTip="Room name" />
+                                        <Button Content="Add room" Command="{Binding AddRoomCommand}" Style="{StaticResource PrimaryButton}" />
+                                    </WrapPanel>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <TextBlock Text="Selected room:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding AssignGroup}" DisplayMemberPath="Name" Width="180" Margin="0,0,8,0" ToolTip="Trade group" />
+                                        <Button Content="Move to trade group" Command="{Binding AssignRoomCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                                        <Button Content="Registration code for a PC" Command="{Binding IssueCodeCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                                        <Button Content="Retire room" Command="{Binding RetireRoomCommand}" Style="{StaticResource RejectButton}" />
+                                    </WrapPanel>
+                                    <TextBox Text="{Binding CodeText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="{StaticResource NumberFont}" FontSize="16"
+                                             Margin="0,8,0,0" Visibility="{Binding CodeText, Converter={StaticResource NullToVis}}" />
+
+                                    <TextBlock Text="Station PCs" Style="{StaticResource SectionTitle}" Margin="0,14,0,0" />
+                                    <DataGrid ItemsSource="{Binding Stations}" SelectedItem="{Binding SelectedStation}" AutoGenerateColumns="False" IsReadOnly="True"
+                                              CanUserAddRows="False" HeadersVisibility="Column" MaxHeight="200">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="PC" Binding="{Binding PcName}" Width="*" />
+                                            <DataGridTextColumn Header="Room" Binding="{Binding Room}" Width="*" />
+                                            <DataGridTextColumn Header="Link" Binding="{Binding Status}" />
+                                            <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeen}" />
+                                            <DataGridTextColumn Header="Registered" Binding="{Binding Registered}" Width="2*" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <Button Content="Revoke PC" Command="{Binding RevokeStationCommand}" Style="{StaticResource RejectButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="Trade groups" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                               Text="Rooms in one trade group share one trade and one Submit. All regions: the global admin submits. Region: that region's admin. Room: that room's admin." />
+                                    <DataGrid ItemsSource="{Binding Groups}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" MaxHeight="180">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Trade group" Binding="{Binding Name}" Width="*" />
+                                            <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" />
+                                            <DataGridTextColumn Header="Home time zone" Binding="{Binding HomeTimeZoneId}" />
+                                            <DataGridTextColumn Header="Open trade" Binding="{Binding OpenTrade.Name}" />
+                                            <DataGridCheckBoxColumn Header="You control" Binding="{Binding CanControl}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <TextBox Text="{Binding NewGroupName, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,8,0" ToolTip="Trade group name" />
+                                        <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding NewGroupScope}" Width="120" Margin="0,0,8,0" ToolTip="Scope" />
+                                        <ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding NewGroupRegion}" DisplayMemberPath="Name" Width="140" Margin="0,0,8,0" ToolTip="Region (for a region group)" />
+                                        <ComboBox ItemsSource="{Binding Rooms}" SelectedItem="{Binding NewGroupRoom}" DisplayMemberPath="Name" Width="140" Margin="0,0,8,0" ToolTip="Room (for a room group)" />
+                                        <Button Content="Add trade group" Command="{Binding AddGroupCommand}" Style="{StaticResource PrimaryButton}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="Admins" Style="{StaticResource SectionTitle}" />
+                                    <DataGrid ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" AutoGenerateColumns="False" IsReadOnly="True"
+                                              CanUserAddRows="False" HeadersVisibility="Column" MaxHeight="200">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                                            <DataGridTextColumn Header="Google account" Binding="{Binding Email}" Width="2*" />
+                                            <DataGridTextColumn Header="Role" Binding="{Binding Role}" />
+                                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <TextBox Text="{Binding NewUserEmail, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,8,0" ToolTip="name@newjaisa.com" />
+                                        <TextBox Text="{Binding NewUserName, UpdateSourceTrigger=PropertyChanged}" Width="140" Margin="0,0,8,0" ToolTip="Name" />
+                                        <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding NewUserRole}" Width="100" Margin="0,0,8,0" ToolTip="Role" />
+                                        <ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding NewUserRegion}" DisplayMemberPath="Name" Width="130" Margin="0,0,8,0" ToolTip="Region (region admin)" />
+                                        <ComboBox ItemsSource="{Binding Rooms}" SelectedItem="{Binding NewUserRoom}" DisplayMemberPath="Name" Width="130" Margin="0,0,8,0" ToolTip="Room (room admin)" />
+                                        <Button Content="Add admin" Command="{Binding AddUserCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                                        <Button Content="Remove selected" Command="{Binding RetireUserCommand}" Style="{StaticResource RejectButton}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- Audit -->
+                <TabItem Header="Audit log" Visibility="{Binding CanSetUp, Converter={StaticResource BoolToVis}}">
+                    <DockPanel Margin="0,10,0,0">
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button Content="Load latest" Command="{Binding LoadAuditCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                            <Button Content="Older…" Command="{Binding MoreAuditCommand}" Style="{StaticResource SecondaryButton}" />
+                        </StackPanel>
+                        <DataGrid ItemsSource="{Binding Audit}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="When" Binding="{Binding At}" />
+                                <DataGridTextColumn Header="Who" Binding="{Binding Actor}" />
+                                <DataGridTextColumn Header="What" Binding="{Binding Action}" />
+                                <DataGridTextColumn Header="On" Binding="{Binding Target}" />
+                                <DataGridTextColumn Header="Change" Binding="{Binding Change}" Width="*" />
+                                <DataGridTextColumn Header="PC" Binding="{Binding Pc}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

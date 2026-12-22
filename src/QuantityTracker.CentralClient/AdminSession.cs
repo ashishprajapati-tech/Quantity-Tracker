@@ -14,6 +14,12 @@ public sealed class CentralApiException(HttpStatusCode status, string message, J
 {
     public HttpStatusCode Status { get; } = status;
     public JsonElement? Body { get; } = body;
+
+    /// <summary>The offline rooms that blocked a Submit (409 "Submit blocked"); empty for any other problem.</summary>
+    public IReadOnlyList<string> BlockedRooms =>
+        Body is { ValueKind: JsonValueKind.Object } b && b.TryGetProperty("blockedRooms", out var r) && r.ValueKind == JsonValueKind.Array
+            ? r.EnumerateArray().Select(x => x.GetString() ?? "").ToList()
+            : [];
 }
 
 /// <summary>

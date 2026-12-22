@@ -8,9 +8,6 @@ using QuantityTracker.Core.Models;
 
 namespace QuantityTracker.Central.Services;
 
-public sealed record RegistrationCodeView(string Code, int RoomId, DateTime ExpiresAtUtc);
-public sealed record StationView(int Id, int RoomId, string PcName, StationStatus Status, string RegisteredBy, DateTime CreatedAtUtc,
-    DateTime? LastSeenUtc, bool Online);
 
 /// <summary>Registering, listing and revoking station PCs (WP04, US03).</summary>
 public sealed class StationService(CentralDbContext db, AuditService audit, StationPresence presence, TimeProvider clock)

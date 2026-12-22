@@ -29,6 +29,7 @@ public sealed partial class MainViewModel : ObservableObject
         Pages.Add(sp.GetRequiredService<DeviceConfigViewModel>());
         Pages.Add(sp.GetRequiredService<DiagnosticsViewModel>());
         Pages.Add(sp.GetRequiredService<CentralViewModel>());
+        Pages.Add(sp.GetRequiredService<AdminViewModel>());
         Pages.Add(sp.GetRequiredService<SettingsViewModel>());
         Central = sp.GetRequiredService<CentralViewModel>();
         if (App.IsSimulation) Pages.Add(sp.GetRequiredService<SimulationViewModel>());

@@ -164,6 +164,8 @@ public partial class App : Application
         s.AddSingleton<IStationMode>(sp => sp.GetRequiredService<StationConfigStore>());
         s.AddSingleton<QuantityTracker.StationSync.IOutboxStore, SqliteOutboxStore>();
         s.AddSingleton<CentralSyncService>();
+        s.AddSingleton(sp => new AdminConnectionStore(
+            System.IO.Path.Combine(Paths.DataDir, IsSimulation ? "central-admin.simulation.json" : "central-admin.json"), sp.GetRequiredService<ISecretProtector>()));
 
         // Input
         if (IsSimulation)
@@ -197,6 +199,7 @@ public partial class App : Application
         s.AddSingleton<DiagnosticsViewModel>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<CentralViewModel>();
+        s.AddSingleton<AdminViewModel>();
         if (IsSimulation) s.AddSingleton<SimulationViewModel>();
         s.AddSingleton<MainViewModel>();
 

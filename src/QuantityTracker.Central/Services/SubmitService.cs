@@ -10,7 +10,6 @@ namespace QuantityTracker.Central.Services;
 
 /// <param name="TradeId">The open trade the admin is looking at. If someone else submitted it first, the call fails (US06 AC02).</param>
 /// <param name="OverrideReason">Global admin only: submit although a room is offline (US07 AC02).</param>
-public sealed record SubmitInput(long TradeId, string? OverrideReason);
 
 /// <summary>Submit is refused because these rooms are offline (US07 AC01).</summary>
 public sealed class SubmitBlockedException(IReadOnlyList<string> rooms)

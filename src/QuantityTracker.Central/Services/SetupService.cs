@@ -6,21 +6,7 @@ using QuantityTracker.Core.Models;
 
 namespace QuantityTracker.Central.Services;
 
-public sealed record RegionInput(string Name, string Country, string TimeZoneId);
-public sealed record RoomInput(int RegionId, string Name);
-public sealed record RenameInput(string Name);
-public sealed record StatusInput(RecordStatus Status);
-public sealed record TradeGroupInput(string Name, TradeGroupScope Scope, int? RegionId, int? RoomId, TradeNaming? Naming, string? HomeTimeZoneId);
-public sealed record AssignRoomInput(int TradeGroupId);
-public sealed record UserInput(string Email, string Name, Role Role, int? RegionId, int? RoomId);
 
-public sealed record RegionView(int Id, string Name, string Country, string TimeZoneId, RecordStatus Status);
-public sealed record RoomView(int Id, int RegionId, string Name, RecordStatus Status, int? TradeGroupId, int? PendingTradeGroupId);
-public sealed record TradeGroupView(int Id, string Name, TradeGroupScope Scope, int? RegionId, int? RoomId, string HomeTimeZoneId,
-    RecordStatus Status, TradeNaming Naming, IReadOnlyList<int> RoomIds, OpenTradeView? OpenTrade, bool CanControl);
-public sealed record OpenTradeView(long Id, string Name, DateTime OpenedAtUtc);
-public sealed record UserView(int Id, string Email, string Name, Role Role, int? RegionId, int? RoomId, RecordStatus Status);
-public sealed record AssignResult(string Outcome, int RoomId, int TradeGroupId);
 
 /// <summary>Regions, rooms, trade groups and admins (WP02). Every change writes an audit row in the same transaction.</summary>
 public sealed class SetupService(CentralDbContext db, AuditService audit, TradeOpener opener, TimeProvider clock)
