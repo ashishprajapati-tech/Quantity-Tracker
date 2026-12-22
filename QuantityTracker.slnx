@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/QuantityTracker.Central/QuantityTracker.Central.csproj" />
+    <Project Path="src/QuantityTracker.Contracts/QuantityTracker.Contracts.csproj" />
     <Project Path="src/QuantityTracker.Core/QuantityTracker.Core.csproj" />
     <Project Path="src/QuantityTracker.Desktop/QuantityTracker.Desktop.csproj">
       <Platform Project="x64" />

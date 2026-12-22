@@ -13,6 +13,7 @@ public class CentralDbContext(DbContextOptions<CentralDbContext> options) : DbCo
     public DbSet<TradeGroupRoom> TradeGroupRooms => Set<TradeGroupRoom>();
     public DbSet<PendingRoomMove> PendingRoomMoves => Set<PendingRoomMove>();
     public DbSet<Station> Stations => Set<Station>();
+    public DbSet<RegistrationCode> RegistrationCodes => Set<RegistrationCode>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AuditLog> AuditLog => Set<AuditLog>();
     public DbSet<CentralTrade> Trades => Set<CentralTrade>();
@@ -75,6 +76,15 @@ public class CentralDbContext(DbContextOptions<CentralDbContext> options) : DbCo
             e.HasIndex(x => x.KeyHash).IsUnique();
         });
 
+        b.Entity<RegistrationCode>(e =>
+        {
+            e.Property(x => x.CodeHash).HasMaxLength(64);
+            e.Property(x => x.CreatedBy).HasMaxLength(254);
+            e.HasIndex(x => x.CodeHash).IsUnique();
+            e.HasOne<Room>().WithMany().HasForeignKey(x => x.RoomId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Station>().WithMany().HasForeignKey(x => x.StationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         b.Entity<AppUser>(e =>
         {
             e.ToTable("Users");
@@ -117,8 +127,9 @@ public class CentralDbContext(DbContextOptions<CentralDbContext> options) : DbCo
             e.Property(x => x.NumpadId).HasMaxLength(40);
             e.Property(x => x.OperatorName).HasMaxLength(100);
             e.HasIndex(x => x.EntryId).IsUnique();
-            e.HasIndex(x => x.Sequence).IsUnique();
+            e.HasIndex(x => new { x.TradeGroupId, x.Sequence }).IsUnique();
             e.HasIndex(x => new { x.TradeId, x.Sequence });
+            e.HasOne<TradeGroup>().WithMany().HasForeignKey(x => x.TradeGroupId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.RoomId, x.ArrivedAtUtc });
             e.HasOne<CentralTrade>().WithMany().HasForeignKey(x => x.TradeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Station>().WithMany().HasForeignKey(x => x.StationId).OnDelete(DeleteBehavior.Restrict);

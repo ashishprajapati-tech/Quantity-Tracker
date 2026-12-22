@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using QuantityTracker.Central.Data;
 using QuantityTracker.Central.Endpoints;
+using QuantityTracker.Central.Live;
 using QuantityTracker.Central.Security;
 using QuantityTracker.Central.Services;
 
@@ -16,11 +18,31 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<TradeOpener>();
 builder.Services.AddScoped<SetupService>();
+builder.Services.AddScoped<StationService>();
+builder.Services.AddScoped<EntryIngest>();
+builder.Services.AddSingleton<WatchRegistry>();
+builder.Services.AddSingleton<StationPresence>();
+builder.Services.AddSingleton<LiveBroadcaster>();
+builder.Services.AddSignalR(o => o.MaximumReceiveMessageSize = 1024 * 1024)
+    .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(StationApi.RegisterRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+});
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
 
-// Stage 1: the stand-in sign-in only (it refuses to work outside Development/Testing). Google sign-in arrives in WP03.
-builder.Services.AddAuthentication(DevHeaderAuthenticationHandler.SchemeName)
+// Station PCs sign with their key; admins (for now) with the stand-in sign-in, which refuses to work outside
+// Development/Testing. Google sign-in arrives in WP03. The "Auto" scheme picks one by the Authorization header.
+builder.Services.AddAuthentication("Auto")
+    .AddPolicyScheme("Auto", "Station or admin", o => o.ForwardDefaultSelector = http =>
+        http.Request.Headers.Authorization.ToString().StartsWith(StationAuthenticationHandler.Prefix, StringComparison.Ordinal)
+            ? StationAuthenticationHandler.SchemeName
+            : DevHeaderAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, StationAuthenticationHandler>(StationAuthenticationHandler.SchemeName, null)
     .AddScheme<AuthenticationSchemeOptions, DevHeaderAuthenticationHandler>(DevHeaderAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
 
@@ -42,7 +64,10 @@ app.UseMiddleware<ErrorMapping>();
 app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapSetupApi();
+app.MapStationApi();
+app.MapHub<LiveHub>(QuantityTracker.Contracts.LiveHubNames.Path);
 
 app.Run();
 

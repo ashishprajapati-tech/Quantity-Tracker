@@ -213,6 +213,9 @@ namespace QuantityTracker.Central.Data.Migrations
                     b.Property<int>("StationId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("TradeGroupId")
+                        .HasColumnType("integer");
+
                     b.Property<long>("TradeId")
                         .HasColumnType("bigint");
 
@@ -224,12 +227,12 @@ namespace QuantityTracker.Central.Data.Migrations
                     b.HasIndex("EntryId")
                         .IsUnique();
 
-                    b.HasIndex("Sequence")
-                        .IsUnique();
-
                     b.HasIndex("StationId");
 
                     b.HasIndex("RoomId", "ArrivedAtUtc");
+
+                    b.HasIndex("TradeGroupId", "Sequence")
+                        .IsUnique();
 
                     b.HasIndex("TradeId", "Sequence");
 
@@ -296,6 +299,51 @@ namespace QuantityTracker.Central.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Regions");
+                });
+
+            modelBuilder.Entity("QuantityTracker.Central.Domain.RegistrationCode", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RoomId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StationId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UsedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique();
+
+                    b.HasIndex("RoomId");
+
+                    b.HasIndex("StationId");
+
+                    b.ToTable("RegistrationCodes");
                 });
 
             modelBuilder.Entity("QuantityTracker.Central.Domain.Room", b =>
@@ -391,6 +439,9 @@ namespace QuantityTracker.Central.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
+
+                    b.Property<long>("LastSequence")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -497,6 +548,12 @@ namespace QuantityTracker.Central.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("QuantityTracker.Central.Domain.TradeGroup", null)
+                        .WithMany()
+                        .HasForeignKey("TradeGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("QuantityTracker.Central.Domain.CentralTrade", null)
                         .WithMany()
                         .HasForeignKey("TradeId")
@@ -517,6 +574,20 @@ namespace QuantityTracker.Central.Data.Migrations
                         .HasForeignKey("TargetTradeGroupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("QuantityTracker.Central.Domain.RegistrationCode", b =>
+                {
+                    b.HasOne("QuantityTracker.Central.Domain.Room", null)
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("QuantityTracker.Central.Domain.Station", null)
+                        .WithMany()
+                        .HasForeignKey("StationId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("QuantityTracker.Central.Domain.Room", b =>

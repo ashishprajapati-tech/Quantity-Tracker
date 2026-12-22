@@ -28,6 +28,8 @@ public sealed record Actor(int UserId, string Email, Role Role, int? RegionId, i
     {
         var p = http.User;
         if (p.Identity?.IsAuthenticated != true) throw new UnauthorizedException();
+        if (p.HasClaim(c => c.Type == StationAuthenticationHandler.StationClaim))
+            throw new ForbiddenException("A station PC cannot use admin functions.");
         static int? Int(string? v) => int.TryParse(v, out var i) ? i : null;
         var pc = http.Request.Headers[PcHeader].ToString();
         return new Actor(

@@ -72,6 +72,11 @@ public class TradeGroup
     public string HomeTimeZoneId { get; set; } = "";
     public RecordStatus Status { get; set; } = RecordStatus.Active;
     public DateTime CreatedAtUtc { get; set; }
+    /// <summary>
+    /// Last entry sequence number given out in this group. Entries take the next numbers with a row lock, so numbers have
+    /// no gaps and a dashboard that sees one knows it missed an entry. Submit takes the same lock (WP07).
+    /// </summary>
+    public long LastSequence { get; set; }
 }
 
 /// <summary>Which group a room belonged to and when. A room has at most one open row (ToUtc null) at a time (AC11).</summary>
@@ -107,6 +112,19 @@ public class Station
     public StationStatus Status { get; set; } = StationStatus.Active;
     public DateTime? LastSeenUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }
+}
+
+/// <summary>One-time code that ties a PC to a room (US03 AC01). Only its hash is stored.</summary>
+public class RegistrationCode
+{
+    public long Id { get; set; }
+    public string CodeHash { get; set; } = "";
+    public int RoomId { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime ExpiresAtUtc { get; set; }
+    public DateTime? UsedAtUtc { get; set; }
+    public int? StationId { get; set; }
 }
 
 /// <summary>An admin who may sign in. A Google account alone gives no access (BR06).</summary>
@@ -160,8 +178,9 @@ public class Entry
     public long Id { get; set; }
     /// <summary>Created on the station. The server ignores an ID it already has (BR02).</summary>
     public Guid EntryId { get; set; }
-    /// <summary>Server arrival order, unique and increasing.</summary>
+    /// <summary>Server arrival order within the trade group: unique, increasing, no gaps.</summary>
     public long Sequence { get; set; }
+    public int TradeGroupId { get; set; }
     public long TradeId { get; set; }
     public int StationId { get; set; }
     public int RoomId { get; set; }

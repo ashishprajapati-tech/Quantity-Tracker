@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\QuantityTracker.Core\QuantityTracker.Core.csproj" />
+    <ProjectReference Include="..\QuantityTracker.Contracts\QuantityTracker.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>
